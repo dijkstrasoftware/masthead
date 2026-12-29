@@ -79,27 +79,22 @@ defmodule Masthead.Storage.S3 do
 
   # The slash keeps `1.0.0` from also listing `1.0.01`. A page holds 1000 keys.
   @impl true
-  def list(rel_path), do: list_page(rel_path <> "/", nil, [])
+  def list(rel_path), do: list_page(rel_path <> "/", [], [])
 
-  defp list_page(prefix, token, found) do
-    opts = [prefix: prefix] ++ if(token, do: [continuation_token: token], else: [])
+  defp list_page(prefix, opts, found) do
+    request = S3.list_objects_v2(bucket(), [prefix: prefix] ++ opts)
 
-    case bucket() |> S3.list_objects_v2(opts) |> ExAws.request() do
-      {:ok, %{body: body}} ->
-        found = Enum.map(body.contents, &String.replace_prefix(&1.key, prefix, "")) ++ found
-
-        case body do
-          %{is_truncated: "true", next_continuation_token: next} when next != "" ->
-            list_page(prefix, next, found)
-
-          _ ->
-            {:ok, Enum.sort(found)}
-        end
-
-      {:error, reason} ->
-        {:error, reason}
+    with {:ok, %{body: page}} <- ExAws.request(request) do
+      files = Enum.map(page.contents, &String.replace_prefix(&1.key, prefix, ""))
+      list_rest(prefix, page, files ++ found)
     end
   end
+
+  defp list_rest(prefix, %{is_truncated: "true", next_continuation_token: token}, found)
+       when token != "",
+       do: list_page(prefix, [continuation_token: token], found)
+
+  defp list_rest(_prefix, _last_page, found), do: {:ok, Enum.sort(found)}
 
   @impl true
   def url(rel_path) do

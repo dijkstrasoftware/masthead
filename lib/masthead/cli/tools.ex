@@ -702,42 +702,50 @@ defmodule Masthead.CLI.Tools do
   marketplace's.
   """
   def find_theme(site, user, ref) do
+    themes = themes_meant(ref)
     installed = Themes.installed_theme_ids(site.id)
 
-    themes = themes_meant(ref)
+    yours = Enum.filter(themes, &(&1.owner_id == user.id))
+    on_site = Enum.filter(themes, &(&1.source == "built_in" or &1.id in installed))
+    in_marketplace = Enum.filter(themes, & &1.public)
 
-    [
-      &(&1.owner_id == user.id),
-      &(&1.source == "built_in" or &1.id in installed),
-      & &1.public
-    ]
-    |> Enum.find_value([], fn tier ->
-      with [] <- Enum.filter(themes, tier), do: nil
-    end)
-    |> case do
-      [theme] ->
-        {:ok, theme}
-
-      [] ->
-        {:error, "There is no theme #{inspect(ref)}: list_themes has them."}
-
-      several ->
-        ids = Enum.map_join(several, ", ", &"#{&1.id} (#{&1.name} #{&1.version})")
-        {:error, "Several themes are called #{ref}; give the id of one: #{ids}."}
-    end
+    first_found = Enum.find([yours, on_site, in_marketplace], [], &(&1 != []))
+    the_only_theme(first_found, ref)
   end
 
-  defp themes_meant(id) when is_integer(id) and id in 1..9_223_372_036_854_775_807,
-    do: List.wrap(Themes.get_theme(id))
+  defp the_only_theme([theme], _ref), do: {:ok, theme}
+
+  defp the_only_theme([], ref),
+    do: {:error, "There is no theme #{inspect(ref)}: list_themes has them."}
+
+  defp the_only_theme(several, ref) do
+    ids = Enum.map_join(several, ", ", &"#{&1.id} (#{&1.name} #{&1.version})")
+    {:error, "Several themes are called #{ref}; give the id of one: #{ids}."}
+  end
+
+  # Every theme `ref` could be, also ones the user may not see.
+  defp themes_meant(id) when is_integer(id), do: themes_with_id(id)
 
   defp themes_meant(ref) when is_binary(ref) do
-    case {Themes.list_themes_called(ref), Integer.parse(ref)} do
-      {[], {id, ""}} -> themes_meant(id)
-      {themes, _} -> themes
+    case Themes.list_themes_called(ref) do
+      [] -> themes_with_id(ref)
+      themes -> themes
     end
   end
 
   defp themes_meant(_ref), do: []
+
+  defp themes_with_id(id) when is_integer(id) and id in 1..9_223_372_036_854_775_807,
+    do: List.wrap(Themes.get_theme(id))
+
+  defp themes_with_id(text) when is_binary(text) do
+    case Integer.parse(text) do
+      {id, ""} -> themes_with_id(id)
+      _ -> []
+    end
+  end
+
+  defp themes_with_id(_out_of_range), do: []
 
   defp listing(input) do
     with {:ok, limit} <- limit(input) do
@@ -804,18 +812,20 @@ defmodule Masthead.CLI.Tools do
 
   defp theme_list(themes, site), do: Enum.map(themes, &theme_view(site, &1))
 
-  # Other people's sites are a number: whose they are isn't the author's to know.
   defp with_use(themes, site, user) do
-    using = Themes.sites_using(Enum.map(themes, & &1.id))
-    yours = MapSet.new(Sites.list_sites_for_user(user.id), & &1.slug)
+    slugs_by_theme = Themes.sites_using(Enum.map(themes, & &1.id))
+    your_slugs = Enum.map(Sites.list_sites_for_user(user.id), & &1.slug)
 
     for theme <- themes do
-      {own, others} = using |> Map.get(theme.id, []) |> Enum.split_with(&(&1 in yours))
-
-      site
-      |> theme_view(theme)
-      |> Map.merge(%{public: theme.public, used_by: %{sites: own, others: length(others)}})
+      used_by = used_by(slugs_by_theme[theme.id] || [], your_slugs)
+      Map.merge(theme_view(site, theme), %{public: theme.public, used_by: used_by})
     end
+  end
+
+  # Other people's sites are a number: whose they are isn't the author's to know.
+  defp used_by(slugs, your_slugs) do
+    {yours, others} = Enum.split_with(slugs, &(&1 in your_slugs))
+    %{sites: yours, others: length(others)}
   end
 
   defp theme_view(site, theme) do

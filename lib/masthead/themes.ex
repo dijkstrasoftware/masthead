@@ -645,15 +645,23 @@ defmodule Masthead.Themes do
 
   # All or nothing: a theme with a file missing isn't the theme.
   defp read_files(path, files) do
-    files
-    |> Task.async_stream(&{&1, Storage.read(Path.join(path, &1))}, timeout: 30_000)
-    |> Enum.reduce_while({:ok, []}, fn
-      {:ok, {rel, {:ok, bin}}}, {:ok, entries} ->
-        {:cont, {:ok, [{String.to_charlist(rel), bin} | entries]}}
+    entries =
+      files
+      |> Task.async_stream(&read_file(path, &1), timeout: 30_000)
+      |> Enum.map(fn {:ok, entry} -> entry end)
 
-      {:ok, {rel, {:error, reason}}}, _ ->
-        {:halt, {:error, {rel, reason}}}
-    end)
+    case Enum.find(entries, &match?({:error, _}, &1)) do
+      nil -> {:ok, entries}
+      error -> error
+    end
+  end
+
+  # As :zip.create/3 takes it.
+  defp read_file(path, file) do
+    case Storage.read(Path.join(path, file)) do
+      {:ok, content} -> {String.to_charlist(file), content}
+      {:error, reason} -> {:error, {file, reason}}
+    end
   end
 
   @doc "Themes with this slug, or this name in any case. Not all are everyone's to see."

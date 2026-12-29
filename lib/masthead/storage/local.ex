@@ -70,12 +70,10 @@ defmodule Masthead.Storage.Local do
   def list(rel_path) when is_binary(rel_path) do
     dir = absolute(rel_path)
 
-    {:ok,
-     Path.join(dir, "**")
-     |> Path.wildcard(match_dot: true)
-     |> Enum.filter(&File.regular?/1)
-     |> Enum.map(&Path.relative_to(&1, dir))
-     |> Enum.sort()}
+    files =
+      dir |> Path.join("**") |> Path.wildcard(match_dot: true) |> Enum.filter(&File.regular?/1)
+
+    {:ok, Enum.sort(Enum.map(files, &Path.relative_to(&1, dir)))}
   end
 
   def absolute(rel_path), do: Path.join(root_path(), rel_path)
