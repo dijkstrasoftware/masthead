@@ -21,7 +21,7 @@ defmodule MastheadWeb.AdminLive.SiteStats do
        page_title: "Statistics",
        locked?: not Licenses.paid?(socket.assigns.site),
        upgrade_modal?: not Licenses.paid?(socket.assigns.site),
-       plans: Licenses.plans()
+       plans: Licenses.plans_for(socket.assigns.site)
      )}
   end
 

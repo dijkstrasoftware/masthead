@@ -49,6 +49,9 @@ defmodule MastheadWeb.ViewTracker do
 
   defp view_path(conn), do: "/" <> Enum.join(conn.path_info, "/")
 
+  @doc "The visitor as an anonymous number that is different tomorrow."
+  def visitor_hash(conn, site_id), do: visitor_hash(conn, site_id, user_agent(conn) || "")
+
   defp visitor_hash(conn, site_id, ua) do
     :crypto.hash(:sha256, [
       MastheadWeb.Endpoint.config(:secret_key_base),

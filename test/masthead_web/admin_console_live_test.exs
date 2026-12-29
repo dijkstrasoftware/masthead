@@ -3,7 +3,8 @@ defmodule MastheadWeb.AdminConsoleLiveTest do
 
   import Phoenix.LiveViewTest
 
-  alias Masthead.{Accounts, Sites}
+  alias Masthead.{Accounts, Licenses, Modules, Repo, Sites}
+  alias Masthead.Modules.SiteModule
 
   setup do
     Masthead.Themes.Seed.run()
@@ -312,78 +313,113 @@ defmodule MastheadWeb.AdminConsoleLiveTest do
     |> render_click()
   end
 
-  test "the row menu gifts Pro to a site", %{conn: conn, site: site} do
-    {:ok, lv, _} = live(conn, ~p"/admin")
-    lv |> element(~s(button[phx-value-tab="sites"])) |> render_click()
+  describe "managing a site" do
+    defp with_modules(_context) do
+      System.put_env("FEATURES", "modules")
+      on_exit(fn -> System.delete_env("FEATURES") end)
+    end
 
-    refute Masthead.Licenses.paid?(Sites.get_site!(site.id))
+    defp manage(conn, site, modal) do
+      {:ok, lv, _} = live(conn, ~p"/admin/sites")
+      open_row_menu(lv, site)
+      lv |> element(~s(button[phx-click="open_#{modal}_modal"])) |> render_click()
+      lv
+    end
 
-    open_row_menu(lv, site)
+    defp submit(lv, form, values) do
+      lv |> form(form, values) |> render_submit()
+      render(lv)
+    end
 
-    lv
-    |> element(~s(button[phx-click="open_gift_modal"][phx-value-site_id="#{site.id}"]))
-    |> render_click()
+    test "gifts Pro, and more on top", %{conn: conn, site: site} do
+      lv = manage(conn, site, :gift)
+      assert submit(lv, "#gift-pro", %{months: "6"}) =~ "Pro is on until"
 
-    lv |> form(~s(form[phx-submit="gift_pro"]), %{months: "4"}) |> render_submit()
+      gifted = Sites.get_site!(site.id)
+      assert Licenses.paid?(gifted)
+      assert gifted.license_plan == "gift"
+      assert DateTime.diff(gifted.license_expires_at, DateTime.utc_now(), :day) in 180..185
 
-    site = Sites.get_site!(site.id)
-    assert Masthead.Licenses.paid?(site)
-    assert site.license_plan == "gift"
-    assert DateTime.diff(site.license_expires_at, DateTime.utc_now(), :day) in 119..123
+      # The modal is still open, and knows about the first gift.
+      submit(lv, "#gift-pro", %{months: "1"})
+      later = Sites.get_site!(site.id).license_expires_at
+      assert later == DateTime.shift(gifted.license_expires_at, month: 1)
+    end
+
+    test "rejects a nonsense number of months", %{conn: conn, site: site} do
+      lv = manage(conn, site, :gift)
+      lv |> element("#gift-pro") |> render_submit(%{months: "0"})
+      assert render(lv) =~ "between 1 and 120"
+      refute Licenses.paid?(Sites.get_site!(site.id))
+    end
+
+    test "sets and resets the storage limit", %{conn: conn, site: site} do
+      lv = manage(conn, site, :storage)
+      refute has_element?(lv, "#gift-pro")
+      assert render(lv) =~ "0 B of 1.0 GB used"
+
+      assert submit(lv, "#storage-limit", %{mb: "2560"}) =~ "can now store 2.5 GB"
+      assert Sites.get_site!(site.id).storage_limit_bytes == 2560 * 1024 * 1024
+
+      submit(lv, "#storage-limit", %{mb: ""})
+      assert Sites.get_site!(site.id).storage_limit_bytes == nil
+    end
+
+    test "rejects a storage limit of zero", %{conn: conn, site: site} do
+      lv = manage(conn, site, :storage)
+      assert submit(lv, "#storage-limit", %{mb: "0"}) =~ "above 0"
+      assert Sites.get_site!(site.id).storage_limit_bytes == nil
+    end
+
+    test "closes", %{conn: conn, site: site} do
+      lv = manage(conn, site, :gift)
+      lv |> element("#site-manager button", "Done") |> render_click()
+      refute has_element?(lv, "#site-manager")
+    end
+
+    test "has no modules while the feature is off", %{conn: conn, site: site} do
+      lv = manage(conn, site, :gift)
+      refute has_element?(lv, "#gift-products")
+    end
   end
 
-  test "gifting rejects a nonsense number of months", %{conn: conn, site: site} do
-    {:ok, lv, _} = live(conn, ~p"/admin")
-    lv |> element(~s(button[phx-value-tab="sites"])) |> render_click()
-    open_row_menu(lv, site)
+  describe "gifting modules" do
+    setup :with_modules
 
-    lv
-    |> element(~s(button[phx-click="open_gift_modal"][phx-value-site_id="#{site.id}"]))
-    |> render_click()
+    test "turns one on, and adds more on top", %{conn: conn, site: site} do
+      lv = manage(conn, site, :gift)
+      assert submit(lv, "#gift-products", %{months: "3"}) =~ "Products is on until"
+      assert Modules.on?(site, "products")
+      assert has_element?(lv, "#gift-products .is-on", "On until")
+      first = Modules.fetch(site, "products")
+      assert first.plan == "gift"
 
-    html = lv |> form(~s(form[phx-submit="gift_pro"]), %{months: "0"}) |> render_submit()
+      submit(lv, "#gift-products", %{months: "1"})
+      later = Modules.fetch(site, "products").expires_at
+      assert later == DateTime.shift(first.expires_at, month: 1)
+    end
 
-    assert html =~ "between 1 and 120"
-    refute Masthead.Licenses.paid?(Sites.get_site!(site.id))
-  end
+    test "offers only paid modules that exist by now", %{conn: conn, site: site} do
+      lv = manage(conn, site, :gift)
+      for key <- ~w(forms ecommerce bookings), do: refute(has_element?(lv, "#gift-#{key}"))
+    end
 
-  test "the row menu sets and resets a site's storage limit", %{conn: conn, site: site} do
-    {:ok, lv, _} = live(conn, ~p"/admin")
-    lv |> element(~s(button[phx-value-tab="sites"])) |> render_click()
-    open_row_menu(lv, site)
+    test "leaves a module alone that the site pays for", %{conn: conn, site: site} do
+      lv = manage(conn, site, :gift)
 
-    lv
-    |> element(~s(button[phx-click="open_storage_modal"][phx-value-site_id="#{site.id}"]))
-    |> render_click()
+      Repo.insert!(%SiteModule{
+        site_id: site.id,
+        module: "products",
+        status: "active",
+        plan: "monthly",
+        expires_at: DateTime.utc_now(:second) |> DateTime.shift(month: 1),
+        subscription_id: "sub_1"
+      })
 
-    assert render(lv) =~ "0 B of 1.0 GB used"
-
-    html = lv |> form(~s(form[phx-submit="set_storage_limit"]), %{mb: "2560"}) |> render_submit()
-    assert html =~ "can now store 2.5 GB"
-    assert Sites.get_site!(site.id).storage_limit_bytes == 2560 * 1024 * 1024
-
-    open_row_menu(lv, site)
-
-    lv
-    |> element(~s(button[phx-click="open_storage_modal"][phx-value-site_id="#{site.id}"]))
-    |> render_click()
-
-    lv |> form(~s(form[phx-submit="set_storage_limit"]), %{mb: ""}) |> render_submit()
-    assert Sites.get_site!(site.id).storage_limit_bytes == nil
-  end
-
-  test "a storage limit of zero is rejected", %{conn: conn, site: site} do
-    {:ok, lv, _} = live(conn, ~p"/admin")
-    lv |> element(~s(button[phx-value-tab="sites"])) |> render_click()
-    open_row_menu(lv, site)
-
-    lv
-    |> element(~s(button[phx-click="open_storage_modal"][phx-value-site_id="#{site.id}"]))
-    |> render_click()
-
-    html = lv |> form(~s(form[phx-submit="set_storage_limit"]), %{mb: "0"}) |> render_submit()
-    assert html =~ "above 0"
-    assert Sites.get_site!(site.id).storage_limit_bytes == nil
+      assert submit(lv, "#gift-products", %{months: "3"}) =~ "pays for Products already"
+      assert Modules.fetch(site, "products").plan == "monthly"
+      refute has_element?(lv, "#gift-products button")
+    end
   end
 
   describe "tags tab" do

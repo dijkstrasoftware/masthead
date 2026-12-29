@@ -2,7 +2,7 @@ defmodule MastheadWeb.AdminLive.Hooks do
   @moduledoc "On-mount hooks shared by admin LiveViews."
   import Phoenix.Component, only: [assign: 3]
   alias Phoenix.LiveView
-  alias Masthead.{Actions, Realtime, Sites}
+  alias Masthead.{Actions, Modules, Realtime, Sites}
   alias MastheadWeb.Presence
 
   @doc """
@@ -53,6 +53,23 @@ defmodule MastheadWeb.AdminLive.Hooks do
        |> LiveView.put_flash(:error, "Site not found.")
        |> LiveView.redirect(to: "/sites")}
   end
+
+  # Pages of modules, after `:load_site`. With the feature off they don't exist.
+  def on_mount(:modules_enabled, _params, _session, socket) do
+    if Modules.enabled?(), do: {:cont, socket}, else: {:halt, turn_away(socket, "")}
+  end
+
+  # A module's own pages lead to the catalogue while the site doesn't have it.
+  def on_mount({:module_on, key}, _params, _session, socket) do
+    cond do
+      not Modules.enabled?() -> {:halt, turn_away(socket, "")}
+      Modules.on?(socket.assigns.site, key) -> {:cont, socket}
+      true -> {:halt, turn_away(socket, "/modules")}
+    end
+  end
+
+  defp turn_away(socket, path),
+    do: LiveView.redirect(socket, to: "/#{socket.assigns.site.slug}#{path}")
 
   # Keep the sidebar badge live on every admin page, then let the page also
   # react (e.g. the checklist refreshes its list, the dashboard its top action).

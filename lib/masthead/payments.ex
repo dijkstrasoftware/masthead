@@ -3,11 +3,12 @@ defmodule Masthead.Payments do
   Behaviour for the payment provider. The real adapter (`Stripe`) talks to
   Stripe Checkout and the Stripe billing portal; dev/test use `Stub`.
 
-  Three callbacks, which is the whole surface a hosted-checkout provider needs:
+  The whole surface a hosted-checkout provider needs:
 
-    * `checkout_url/1` — the only way money enters.
-    * `portal_url/1` — cancel, update card, invoice history. This is why there
-      is no `cancel_subscription/1` or `update_payment_method/1`.
+    * `checkout_url/1` — starts a subscription.
+    * `fetch_subscription/1`, `update_subscription/2` — read it, and add, remove
+      or end its lines. The portal can't do that for more than one product.
+    * `portal_url/1` — update card, invoice history, cancel everything.
     * `parse_event/2` — verifies the webhook signature *and* normalises the
       payload, because you cannot normalise what you have not authenticated.
       It takes the raw header list so the signature header's name stays a
@@ -25,10 +26,26 @@ defmodule Masthead.Payments do
           customer_id: String.t() | nil,
           subscription_id: String.t() | nil,
           cancels_at_period_end: boolean(),
-          expires_at: DateTime.t() | nil
+          expires_at: DateTime.t() | nil,
+          items: [%{id: String.t(), product: String.t()}]
+        }
+
+  @typedoc """
+  What to do to a subscription: a line to `add`, ids of lines to `remove`, and
+  whether it is `ending` with its period. An added line is charged for the rest of
+  the period, before anything changes, with `charge_now`; otherwise from the next.
+  """
+  @type changes :: %{
+          optional(:add) => map(),
+          optional(:remove) => [String.t()],
+          optional(:ending) => boolean(),
+          optional(:charge_now) => boolean()
         }
 
   @callback checkout_url(map()) :: {:ok, String.t()} | {:error, String.t()}
+  @callback fetch_subscription(String.t()) :: {:ok, event()} | {:error, String.t()}
+  @callback update_subscription(String.t(), changes()) ::
+              {:ok, event()} | {:pay, String.t()} | {:error, String.t()}
   @callback portal_url(map()) :: {:ok, String.t()} | {:error, String.t()}
   @callback parse_event(binary(), [{String.t(), String.t()}]) ::
               {:ok, event()} | :ignore | {:error, String.t()}
@@ -38,6 +55,8 @@ defmodule Masthead.Payments do
   end
 
   def checkout_url(params), do: adapter().checkout_url(params)
+  def fetch_subscription(id), do: adapter().fetch_subscription(id)
+  def update_subscription(id, changes), do: adapter().update_subscription(id, changes)
   def portal_url(params), do: adapter().portal_url(params)
   def parse_event(body, headers), do: adapter().parse_event(body, headers)
 end
@@ -62,7 +81,7 @@ defmodule Masthead.Payments.Stripe do
   """
   @behaviour Masthead.Payments
 
-  @base "https://api.stripe.com/v1"
+  @modules_prefix "masthead_module_"
   @tolerance 300
 
   @impl true
@@ -78,11 +97,102 @@ defmodule Masthead.Payments.Stripe do
         {"line_items[0][quantity]", "1"},
         {"line_items[0][price_data][currency]", params.currency},
         {"line_items[0][price_data][unit_amount]", to_string(amount)},
-        {"line_items[0][price_data][recurring][interval]", interval},
-        {"line_items[0][price_data][product_data][name]", params.product_name}
-      ] ++ customer_param(params)
+        {"line_items[0][price_data][recurring][interval]", interval}
+      ] ++ product_param(params) ++ customer_param(params)
 
-    with {:ok, session} <- post("/checkout/sessions", body), do: fetch_url(session)
+    with :ok <- ensure_module_product(params),
+         {:ok, session} <- post("/checkout/sessions", body),
+         do: fetch_url(session)
+  end
+
+  @impl true
+  def fetch_subscription(id) do
+    with {:ok, object} <- get("/subscriptions/" <> id), do: own_subscription(object)
+  end
+
+  @impl true
+  def update_subscription(id, changes) do
+    with :ok <- ensure_product(changes[:add]),
+         {:ok, object} <- post("/subscriptions/" <> id, update_params(changes)),
+         do: updated(object)
+  end
+
+  # A payment that didn't go through at once leaves the change pending on the
+  # subscription; the invoice's own page is where the owner can finish it.
+  defp updated(%{"pending_update" => %{}, "latest_invoice" => %{"hosted_invoice_url" => url}})
+       when is_binary(url),
+       do: {:pay, url}
+
+  defp updated(%{"pending_update" => %{}}),
+    do: {:error, "The payment didn't go through. Update the card under Manage billing."}
+
+  defp updated(object), do: own_subscription(object)
+
+  defp own_subscription(object) do
+    case normalize_subscription(object) do
+      :ignore -> {:error, "this subscription isn't a site's"}
+      event -> event
+    end
+  end
+
+  @doc false
+  def update_params(changes) do
+    removed = for id <- changes[:remove] || [], do: [{"[id]", id}, {"[deleted]", "true"}]
+    added = for line <- List.wrap(changes[:add]), do: line_params(line)
+
+    items =
+      for {fields, index} <- Enum.with_index(removed ++ added),
+          {name, value} <- fields,
+          do: {"items[#{index}]" <> name, value}
+
+    items ++ ending_params(changes) ++ payment_params(changes)
+  end
+
+  defp line_params(line) do
+    [
+      {"[quantity]", "1"},
+      {"[price_data][currency]", line.currency},
+      {"[price_data][product]", line.product_id},
+      {"[price_data][unit_amount]", to_string(line.amount)},
+      {"[price_data][recurring][interval]", line.interval}
+    ]
+  end
+
+  defp ending_params(%{ending: ending?}), do: [{"cancel_at_period_end", to_string(ending?)}]
+  defp ending_params(_changes), do: []
+
+  defp payment_params(%{charge_now: true}) do
+    [
+      {"proration_behavior", "always_invoice"},
+      {"payment_behavior", "pending_if_incomplete"},
+      {"expand[0]", "latest_invoice"}
+    ]
+  end
+
+  defp payment_params(_changes), do: [{"proration_behavior", "none"}]
+
+  # A module has a product with an id of our own, so its line can be recognised
+  # later. The license is whatever has another product (`Masthead.Licenses`).
+  defp product_param(%{product_id: @modules_prefix <> _ = id}),
+    do: [{"line_items[0][price_data][product]", id}]
+
+  defp product_param(params),
+    do: [{"line_items[0][price_data][product_data][name]", params.product_name}]
+
+  defp ensure_module_product(%{product_id: @modules_prefix <> _} = line), do: ensure_product(line)
+  defp ensure_module_product(_line), do: :ok
+
+  defp ensure_product(nil), do: :ok
+
+  defp ensure_product(%{product_id: id, product_name: name}) do
+    case get("/products/" <> id) do
+      {:ok, _product} -> :ok
+      {:error, _missing} -> create_product(id, name)
+    end
+  end
+
+  defp create_product(id, name) do
+    with {:ok, _product} <- post("/products", [{"id", id}, {"name", name}]), do: :ok
   end
 
   @impl true
@@ -148,14 +258,17 @@ defmodule Masthead.Payments.Stripe do
       else: {:error, "invalid webhook signature"}
   end
 
-  defp normalize(%{"type" => "customer.subscription." <> _, "data" => %{"object" => object}}) do
+  defp normalize(%{"type" => "customer.subscription." <> _, "data" => %{"object" => object}}),
+    do: normalize_subscription(object)
+
+  defp normalize(_json), do: :ignore
+
+  defp normalize_subscription(object) do
     case site_id(object) do
       nil -> :ignore
       site_id -> {:ok, subscription_event(object, site_id)}
     end
   end
-
-  defp normalize(_json), do: :ignore
 
   defp subscription_event(object, site_id) do
     status = object["status"]
@@ -168,9 +281,12 @@ defmodule Masthead.Payments.Stripe do
       customer_id: object["customer"],
       subscription_id: object["id"],
       cancels_at_period_end: object["cancel_at_period_end"] == true,
-      expires_at: period_end(object)
+      expires_at: period_end(object),
+      items: Enum.map(get_in(object, ["items", "data"]) || [], &item/1)
     }
   end
+
+  defp item(line), do: %{id: line["id"], product: get_in(line, ["price", "product"])}
 
   defp site_id(object) do
     case Integer.parse(get_in(object, ["metadata", "site_id"]) || "") do
@@ -190,19 +306,25 @@ defmodule Masthead.Payments.Stripe do
     end
   end
 
-  defp post(path, params) do
+  defp get(path), do: call(:get, path, [])
+  defp post(path, params), do: call(:post, path, params)
+
+  defp call(method, path, params) do
     with {:ok, key} <- secret_key() do
       headers = [
         {"Authorization", "Bearer " <> key},
         {"Content-Type", "application/x-www-form-urlencoded"}
       ]
 
-      request(@base <> path, headers, URI.encode_query(params))
+      request(method, base() <> path, headers, URI.encode_query(params))
     end
   end
 
-  defp request(url, headers, body) do
-    case :hackney.request(:post, url, headers, body, [:with_body, recv_timeout: 15_000]) do
+  # Tests point this at a fake Stripe.
+  defp base, do: Application.get_env(:masthead, :stripe_api, "https://api.stripe.com/v1")
+
+  defp request(method, url, headers, body) do
+    case :hackney.request(method, url, headers, body, [:with_body, recv_timeout: 15_000]) do
       {:ok, status, _headers, resp} when status in 200..299 -> Jason.decode(resp)
       {:ok, _status, _headers, resp} -> {:error, error_message(resp)}
       {:error, reason} -> {:error, "could not reach the payment provider: #{inspect(reason)}"}
@@ -237,6 +359,12 @@ defmodule Masthead.Payments.Stub do
 
   @impl true
   def checkout_url(_params), do: stub(:checkout_url, "https://checkout.test/session")
+
+  @impl true
+  def fetch_subscription(_id), do: {:error, "no subscription in this test"}
+
+  @impl true
+  def update_subscription(_id, _changes), do: {:error, "no subscription in this test"}
 
   @impl true
   def portal_url(%{customer_id: nil}), do: {:error, "this site has no billing account yet"}

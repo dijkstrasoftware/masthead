@@ -6,6 +6,8 @@ defmodule Masthead.Features do
 
   * `homepage` — the marketing homepage at `/`. Without it, `/` sends
     visitors straight to the login screen.
+  * `modules` — features an owner adds per site, free or paid
+    (`Masthead.Modules`).
   """
 
   def enabled?(feature) when is_binary(feature) do

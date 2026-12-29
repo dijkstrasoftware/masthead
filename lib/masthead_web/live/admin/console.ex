@@ -4,9 +4,7 @@ defmodule MastheadWeb.AdminLive.Console do
 
   import MastheadWeb.AdminLive.Components
 
-  alias Masthead.{Accounts, Actions, Licenses, Sites, Themes, Uploads}
-
-  @megabyte 1024 * 1024
+  alias Masthead.{Accounts, Actions, Licenses, Modules, Sites, Themes}
 
   @default_filters %{users: :all, sites: :enabled, themes: :public}
 
@@ -19,9 +17,8 @@ defmodule MastheadWeb.AdminLive.Console do
        tab: :users,
        action_modal?: false,
        action_site: nil,
-       gift_modal?: false,
-       gift_site: nil,
-       storage_site: nil,
+       manage_site: nil,
+       manage_view: nil,
        open_menu: nil,
        users_filter: @default_filters.users,
        users_search: "",
@@ -114,6 +111,15 @@ defmodule MastheadWeb.AdminLive.Console do
   # narrowed with the filter + search, not paged through. The toolbar warns
   # when a list hits the cap so a hidden match doesn't read as "none".
   defp list_limit, do: 20
+
+  defp manage(socket, id, view),
+    do: assign(socket, manage_site: Sites.get_site!(id), manage_view: view, open_menu: nil)
+
+  @impl true
+  def handle_info({:site_managed, site}, socket) do
+    open = socket.assigns.manage_site && site
+    {:noreply, socket |> assign(manage_site: open) |> load_data()}
+  end
 
   defp load_data(%{assigns: a} = socket) do
     assign(socket,
@@ -249,50 +255,14 @@ defmodule MastheadWeb.AdminLive.Console do
     {:noreply, assign(socket, open_menu: nil)}
   end
 
-  def handle_event("open_gift_modal", %{"site_id" => id}, socket) do
-    {:noreply, assign(socket, gift_modal?: true, gift_site: Sites.get_site!(id), open_menu: nil)}
-  end
+  def handle_event("open_gift_modal", %{"site_id" => id}, socket),
+    do: {:noreply, manage(socket, id, :gifts)}
 
-  def handle_event("close_gift_modal", _params, socket) do
-    {:noreply, assign(socket, gift_modal?: false, gift_site: nil)}
-  end
+  def handle_event("open_storage_modal", %{"site_id" => id}, socket),
+    do: {:noreply, manage(socket, id, :storage)}
 
-  def handle_event("open_storage_modal", %{"site_id" => id}, socket) do
-    {:noreply, assign(socket, storage_site: Sites.get_site!(id), open_menu: nil)}
-  end
-
-  def handle_event("close_storage_modal", _params, socket) do
-    {:noreply, assign(socket, storage_site: nil)}
-  end
-
-  def handle_event("set_storage_limit", %{"mb" => mb}, socket) do
-    case parse_megabytes(mb) do
-      {:ok, bytes} ->
-        {:noreply, save_storage_limit(socket, bytes)}
-
-      :error ->
-        {:noreply,
-         put_flash(socket, :error, "Enter a whole number of MB above 0, or leave it empty.")}
-    end
-  end
-
-  def handle_event("gift_pro", %{"months" => months}, socket) do
-    site = socket.assigns.gift_site
-
-    case Integer.parse(months) do
-      {months, ""} when months > 0 and months <= 120 ->
-        {:ok, site} = Licenses.gift(site, months)
-
-        {:noreply,
-         socket
-         |> assign(gift_modal?: false, gift_site: nil)
-         |> put_flash(:info, "#{site.name} is licensed until #{gift_date(site)}.")
-         |> load_data()}
-
-      _ ->
-        {:noreply, put_flash(socket, :error, "Enter a whole number of months between 1 and 120.")}
-    end
-  end
+  def handle_event("close_manage_modal", _params, socket),
+    do: {:noreply, assign(socket, manage_site: nil)}
 
   def handle_event("open_action_modal", %{"site_id" => id}, socket) do
     {:noreply,
@@ -508,7 +478,7 @@ defmodule MastheadWeb.AdminLive.Console do
                     phx-click="open_gift_modal"
                     phx-value-site_id={s.id}
                   >
-                    Gift Pro…
+                    {if Modules.enabled?(), do: "Pro and modules…", else: "Gift Pro…"}
                   </button>
                   <button
                     type="button"
@@ -757,106 +727,13 @@ defmodule MastheadWeb.AdminLive.Console do
           </form>
         </div>
       </div>
-      <div
-        :if={@gift_modal?}
-        class="dialog-backdrop"
-        phx-window-keydown="close_gift_modal"
-        phx-key="Escape"
-      >
-        <button
-          type="button"
-          phx-click="close_gift_modal"
-          class="dialog-close-overlay"
-          aria-label="Close"
-          tabindex="-1"
-        >
-        </button>
-        <div class="dialog">
-          <header class="dialog-header">
-            <h2>Gift Pro{if @gift_site, do: " — #{@gift_site.name}"}</h2>
-            <button type="button" phx-click="close_gift_modal" class="dialog-close" aria-label="Close">
-              &times;
-            </button>
-          </header>
-
-          <form phx-submit="gift_pro" class="dialog-form">
-            <label>
-              Months
-              <input
-                type="number"
-                name="months"
-                value="3"
-                min="1"
-                max="120"
-                step="1"
-                required
-                autocomplete="off"
-              />
-              <small>
-                {gift_hint(@gift_site)} No card is charged and no subscription is created.
-              </small>
-            </label>
-            <div class="dialog-footer">
-              <button type="button" phx-click="close_gift_modal" class="btn">Cancel</button>
-              <button type="submit" class="btn btn-primary">Gift Pro</button>
-            </div>
-          </form>
-        </div>
-      </div>
-      <div
-        :if={@storage_site}
-        class="dialog-backdrop"
-        phx-window-keydown="close_storage_modal"
-        phx-key="Escape"
-      >
-        <button
-          type="button"
-          phx-click="close_storage_modal"
-          class="dialog-close-overlay"
-          aria-label="Close"
-          tabindex="-1"
-        >
-        </button>
-        <div class="dialog">
-          <header class="dialog-header">
-            <h2>Storage limit — {@storage_site.name}</h2>
-            <button
-              type="button"
-              phx-click="close_storage_modal"
-              class="dialog-close"
-              aria-label="Close"
-            >
-              &times;
-            </button>
-          </header>
-
-          <form phx-submit="set_storage_limit" class="dialog-form">
-            <.storage_meter
-              used={Uploads.storage_used(@storage_site.id)}
-              limit={Uploads.storage_limit(@storage_site)}
-            />
-            <label>
-              Limit in MB
-              <input
-                type="number"
-                name="mb"
-                value={limit_megabytes(@storage_site)}
-                placeholder="1024"
-                min="1"
-                step="1"
-                autocomplete="off"
-              />
-              <small>
-                Leave empty for the default of 1024 MB (1 GB). Uploads past the limit are refused.
-              </small>
-            </label>
-            <div class="dialog-footer">
-              <button type="button" phx-click="close_storage_modal" class="btn">Cancel</button>
-              <button type="submit" class="btn btn-primary">Save limit</button>
-            </div>
-          </form>
-        </div>
-      </div>
+      <.live_component
+        :if={@manage_site}
+        module={MastheadWeb.AdminLive.SiteManager}
+        id="site-manager"
+        site={@manage_site}
+        view={@manage_view}
+      />
     </.shell>
     """
   end
@@ -866,41 +743,6 @@ defmodule MastheadWeb.AdminLive.Console do
 
   defp themes_word(1), do: "1 theme"
   defp themes_word(count), do: "#{count} themes"
-
-  defp parse_megabytes(""), do: {:ok, nil}
-
-  defp parse_megabytes(mb) do
-    case Integer.parse(mb) do
-      {value, ""} when value > 0 -> {:ok, value * @megabyte}
-      _ -> :error
-    end
-  end
-
-  defp save_storage_limit(socket, bytes) do
-    {:ok, site} = Sites.set_storage_limit(socket.assigns.storage_site, bytes)
-
-    socket
-    |> assign(storage_site: nil)
-    |> put_flash(
-      :info,
-      "#{site.name} can now store #{format_bytes(Uploads.storage_limit(site))}."
-    )
-    |> load_data()
-  end
-
-  defp limit_megabytes(site),
-    do: site.storage_limit_bytes && div(site.storage_limit_bytes, @megabyte)
-
-  defp gift_hint(nil), do: ""
-
-  defp gift_hint(site) do
-    if Licenses.paid?(site),
-      do: "Added on top of the current expiry (#{gift_date(site)}).",
-      else: "Starts today."
-  end
-
-  defp gift_date(%{license_expires_at: nil}), do: "—"
-  defp gift_date(%{license_expires_at: at}), do: Calendar.strftime(at, "%-d %B %Y")
 
   attr :user, :map, required: true
 

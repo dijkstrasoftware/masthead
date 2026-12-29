@@ -38,6 +38,7 @@ A token reaches the sites its account is a member of, also for platform admins.
 
 ## Changing it
 
+- Tools for modules are in `Masthead.CLI.ModuleTools`, listed only with `FEATURES=modules`.
 - Tools are in `Masthead.CLI.Tools`. The CLI fetches the list, so a new tool needs no new
   CLI.
 - `Masthead.CLI.Instructions` is what agents know about Masthead. Keep it true when theme

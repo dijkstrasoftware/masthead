@@ -116,7 +116,7 @@ The release refuses to boot without these.
 | `ECTO_IPV6` | — | `true` to connect to Postgres over IPv6 |
 | `DNS_CLUSTER_QUERY` | — | DNS name used to cluster multiple nodes |
 | `MAIL_FROM_NAME` | `Masthead` | Display name on outgoing email |
-| `FEATURES` | — | Comma-separated optional features. `homepage` shows the marketing homepage at `/`; without it, `/` redirects to the login screen. |
+| `FEATURES` | — | Comma-separated optional features. `homepage` shows the marketing homepage at `/`; without it, `/` redirects to the login screen. `modules` lets owners add features to a site (Forms, Products). |
 
 ### Optional — object storage (S3-compatible)
 

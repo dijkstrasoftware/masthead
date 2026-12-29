@@ -61,6 +61,19 @@ defmodule MastheadWeb.Router do
     get "/llms.txt", PageController, :seo_file
   end
 
+  # The pretend checkout of `Masthead.Payments.Local`. Up here, because
+  # `/:site_slug/modules` and the like would match first.
+  if Application.compile_env(:masthead, :dev_routes) do
+    scope "/dev", MastheadWeb do
+      pipe_through :browser
+
+      get "/checkout", DevBillingController, :checkout
+      post "/checkout", DevBillingController, :pay
+      get "/billing", DevBillingController, :portal
+      post "/billing", DevBillingController, :act
+    end
+  end
+
   scope "/webhooks", MastheadWeb do
     post "/payments", WebhookController, :payments
   end
@@ -144,6 +157,7 @@ defmodule MastheadWeb.Router do
 
     post "/account/disable", AccountController, :disable
     get "/:site_slug/uploads/:id/file", UploadFileController, :show
+    get "/:site_slug/forms/:id/messages.csv", FormMessagesController, :csv
 
     # Admin overview — defined before the `/:site_slug` catch-all so "admin"
     # isn't resolved as a site slug.
@@ -175,6 +189,16 @@ defmodule MastheadWeb.Router do
       live "/:site_slug/checklist", AdminLive.Checklist, :index
       live "/:site_slug/domain", AdminLive.DomainSetup, :show
       live "/:site_slug/users", AdminLive.SiteUsers, :index
+
+      live "/:site_slug/modules", AdminLive.SiteModules, :index
+      live "/:site_slug/forms", AdminLive.FormIndex, :index
+      live "/:site_slug/forms/new", AdminLive.FormEdit, :new
+      live "/:site_slug/forms/:id/edit", AdminLive.FormEdit, :edit
+      live "/:site_slug/forms/:id/messages", AdminLive.FormMessages, :index
+      live "/:site_slug/forms/:id/messages/:message_id", AdminLive.FormMessage, :show
+      live "/:site_slug/products", AdminLive.ProductIndex, :index
+      live "/:site_slug/products/new", AdminLive.ProductEdit, :new
+      live "/:site_slug/products/:id/edit", AdminLive.ProductEdit, :edit
 
       live "/:site_slug/posts", AdminLive.PostIndex, :index
       live "/:site_slug/posts/new", AdminLive.PostForm, :new

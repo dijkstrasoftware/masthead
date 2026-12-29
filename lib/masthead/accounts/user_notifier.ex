@@ -275,6 +275,65 @@ defmodule Masthead.Accounts.UserNotifier do
     deliver(email, ~s(You're invited to collaborate on "#{site.name}"), text, html)
   end
 
+  @doc "Tells a member that a paid module on their site was bought, cancelled or stopped."
+  def deliver_module_changed(user, site, module_name, kind, row) do
+    {subject, message} = module_message(kind, site.name, module_name, row)
+
+    deliver(user.email, subject, "Hi,\n\n#{message}\n", layout([paragraph(message)]))
+  end
+
+  defp module_message("started", site, module, row) do
+    {~s(#{module} was added to "#{site}"),
+     ~s(#{module} is now on for the site "#{site}". It is paid #{row.plan} and renews on #{on_date(row.expires_at)}.)}
+  end
+
+  defp module_message("canceling", site, module, row) do
+    {~s(#{module} was cancelled for "#{site}"),
+     ~s(#{module} on the site "#{site}" was cancelled. It keeps working until #{on_date(row.expires_at)}, and its data is kept after that.)}
+  end
+
+  defp module_message("past_due", site, module, _row) do
+    {~s(#{module} is off for "#{site}"),
+     ~s(The last payment for the site "#{site}" failed, so #{module} is off. Its data is safe: update the card under Settings, Manage billing to bring it back.)}
+  end
+
+  defp on_date(at), do: Calendar.strftime(at, "%-d %B %Y")
+
+  @doc "Sends a member what a visitor filled in on one of the site's forms."
+  def deliver_form_message(user, site, form, answers) do
+    text = Enum.map_join(answers, "\n\n", &"#{&1["label"]}:\n#{&1["value"]}")
+    intro = ~s(New message from the form "#{form.name}" on "#{site.name}".)
+
+    html = [paragraph(intro) | Enum.map(answers, &answer/1)]
+
+    deliver(
+      user.email,
+      "#{form.name}: new message on #{site.name}",
+      "#{intro}\n\n#{text}\n",
+      layout(html)
+    )
+  end
+
+  defp answer(%{"label" => label, "value" => value}) do
+    lines = value |> String.split("\n") |> Enum.map_join("<br />", &esc/1)
+
+    ~s(<p style="color:#{@body_fg};font-size:15px;line-height:1.6;margin:0 0 16px;"><strong>#{esc(label)}</strong><br />#{lines}</p>)
+  end
+
+  @doc "Tells a member that this month's free form messages are used up."
+  def deliver_form_limit(user, site, limit) do
+    message =
+      ~s(The site "#{site.name}" received its #{limit} free form messages for this month. ) <>
+        "Its forms take no more messages until next month, unless the site gets a license."
+
+    deliver(
+      user.email,
+      "Forms on #{site.name} are full for this month",
+      message <> "\n",
+      layout([paragraph(message)])
+    )
+  end
+
   # ---- delivery ----
 
   # Enqueue rather than send inline so a flaky provider retries.
