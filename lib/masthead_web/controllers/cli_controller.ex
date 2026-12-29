@@ -11,11 +11,13 @@ defmodule MastheadWeb.CliController do
   """
   use MastheadWeb, :controller
 
+  require Logger
+
   alias Masthead.{Accounts, Growth, Sites, Themes, Uploads}
   alias Masthead.CLI.{Instructions, Tools}
   alias Masthead.Themes.Package
 
-  plug :load_site when action in [:instructions, :call_tool, :push_theme, :upload]
+  plug :load_site when action in [:instructions, :call_tool, :push_theme, :pull_theme, :upload]
 
   # ---- the login ----
 
@@ -139,6 +141,36 @@ defmodule MastheadWeb.CliController do
        }}
     end
   end
+
+  @doc """
+  The zip of a theme: the site's own, or the one `theme` names. Only its author gets
+  it: using someone's theme doesn't give away its source.
+  """
+  def pull_theme(conn, params) do
+    %{site: site, current_user: user} = conn.assigns
+
+    with {:ok, theme} <- Tools.find_theme(site, user, params["theme"] || site.theme_id),
+         :ok <- check_author(theme, user),
+         {:ok, filename, zip} <- Themes.package_theme(theme) do
+      send_download(conn, {:binary, zip}, filename: filename, content_type: "application/zip")
+    else
+      {:error, why} when is_binary(why) ->
+        fail(conn, :unprocessable_entity, why)
+
+      {:error, reason} ->
+        Logger.error("could not package a theme for the CLI: #{inspect(reason)}")
+        fail(conn, :bad_gateway, "The theme's files could not be read; try again.")
+    end
+  end
+
+  defp check_author(%{owner_id: id}, %{id: id}), do: :ok
+
+  defp check_author(%{source: "built_in", name: name}, _user) do
+    {:error, "#{name} comes with Masthead: masthead new <name> makes a theme like it."}
+  end
+
+  defp check_author(theme, _user),
+    do: {:error, "#{theme.name} is someone else's theme: only its author can pull it."}
 
   # The type goes by the extension: what the caller says it is could be anything, and
   # the file is served under the name it came with.

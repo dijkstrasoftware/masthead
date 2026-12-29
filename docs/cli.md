@@ -30,6 +30,7 @@ All under `/api/cli/v1`, with `Authorization: Bearer <token>`. A refusal is
 | `GET /tools` | Every tool with its JSON schema |
 | `GET /sites/:slug/instructions` | Markdown for an agent, with the site as it is |
 | `POST /sites/:slug/call` | `{"tool", "input"}` → `{"result", "site"}` |
+| `GET /sites/:slug/theme` | The zip of the site's theme, or of `?theme=`; only for its author |
 | `POST /sites/:slug/theme` | Multipart `theme` (zip), and `activate` |
 | `POST /sites/:slug/uploads` | Multipart `file` |
 

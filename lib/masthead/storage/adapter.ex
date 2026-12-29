@@ -41,4 +41,10 @@ defmodule Masthead.Storage.Adapter do
   file does not exist.
   """
   @callback read(rel_path :: String.t()) :: {:ok, binary()} | {:error, term()}
+
+  @doc """
+  Every file under the directory `rel_path`, at any depth, as paths relative to it,
+  sorted. A directory that doesn't exist has none.
+  """
+  @callback list(rel_path :: String.t()) :: {:ok, [String.t()]} | {:error, term()}
 end

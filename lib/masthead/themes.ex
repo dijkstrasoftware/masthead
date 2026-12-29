@@ -24,10 +24,6 @@ defmodule Masthead.Themes do
   # theme id underneath (e.g. "theme-previews/12/169…-42.png").
   @previews_namespace "theme-previews"
 
-  # The canonical files that make up a theme directory.
-  @theme_files ["manifest.json", "theme.css"] ++
-                 Enum.map(~w(layout index post page blog not_found), &"templates/#{&1}.liquid")
-
   @doc """
   A user's own uploaded themes, for the marketplace "My themes" view. The
   only built-in (Default) is installed on every site already, so it's not
@@ -627,28 +623,64 @@ defmodule Masthead.Themes do
   end
 
   @doc """
-  Reconstruct an uploaded theme's source files into an in-memory `.zip`.
+  Puts an uploaded theme's files back into an in-memory `.zip`: everything that was
+  in the package it came from, so uploading it again gives the same theme.
   Returns `{:ok, filename, zip_binary}` or `{:error, reason}`. Built-in
   themes aren't downloadable (they live in the repo already).
   """
   def package_theme(%Theme{source: "built_in"}), do: {:error, :built_in_not_downloadable}
 
   def package_theme(%Theme{source: "uploaded", storage_path: path} = theme) do
-    entries =
-      Enum.reduce_while(@theme_files, [], fn rel, acc ->
-        case Storage.read(Path.join(path, rel)) do
-          {:ok, bin} -> {:cont, [{String.to_charlist(rel), bin} | acc]}
-          {:error, reason} -> {:halt, {:error, {rel, reason}}}
-        end
-      end)
+    filename = "#{theme.slug}-#{theme.version}.zip"
 
-    with entries when is_list(entries) <- entries,
-         filename = "#{theme.slug}-#{theme.version}.zip",
-         {:ok, {_name, zip}} <-
-           :zip.create(String.to_charlist(filename), Enum.reverse(entries), [:memory]) do
+    with {:ok, [_ | _] = files} <- Storage.list(path),
+         {:ok, entries} <- read_files(path, files),
+         {:ok, {_name, zip}} <- :zip.create(String.to_charlist(filename), entries, [:memory]) do
       {:ok, filename, zip}
     else
+      {:ok, []} -> {:error, :not_found}
       {:error, _} = err -> err
     end
+  end
+
+  # All or nothing: a theme with a file missing isn't the theme.
+  defp read_files(path, files) do
+    entries =
+      files
+      |> Task.async_stream(&read_file(path, &1), timeout: 30_000)
+      |> Enum.map(fn {:ok, entry} -> entry end)
+
+    case Enum.find(entries, &match?({:error, _}, &1)) do
+      nil -> {:ok, entries}
+      error -> error
+    end
+  end
+
+  # As :zip.create/3 takes it.
+  defp read_file(path, file) do
+    case Storage.read(Path.join(path, file)) do
+      {:ok, content} -> {String.to_charlist(file), content}
+      {:error, reason} -> {:error, {file, reason}}
+    end
+  end
+
+  @doc "Themes with this slug, or this name in any case. Not all are everyone's to see."
+  def list_themes_called(ref) when is_binary(ref) do
+    Repo.all(
+      from t in Theme,
+        where: t.slug == ^ref or fragment("lower(?)", t.name) == ^String.downcase(ref),
+        order_by: t.id
+    )
+  end
+
+  @doc "The addresses of the sites using each of these themes, by theme id. Deleted sites don't count."
+  def sites_using(theme_ids) when is_list(theme_ids) do
+    from(s in Masthead.Sites.Site,
+      where: s.theme_id in ^theme_ids and is_nil(s.deleted_at),
+      order_by: s.slug,
+      select: {s.theme_id, s.slug}
+    )
+    |> Repo.all()
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
   end
 end

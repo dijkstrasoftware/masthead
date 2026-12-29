@@ -49,6 +49,7 @@ defmodule MastheadWeb.Router do
     post "/sites", CliController, :create_site
     get "/sites/:slug/instructions", CliController, :instructions
     post "/sites/:slug/call", CliController, :call_tool
+    get "/sites/:slug/theme", CliController, :pull_theme
     post "/sites/:slug/theme", CliController, :push_theme
     post "/sites/:slug/uploads", CliController, :upload
   end

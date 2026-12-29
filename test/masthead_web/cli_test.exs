@@ -277,7 +277,7 @@ defmodule MastheadWeb.CliTest do
       # The guide only names tools that exist.
       names = Enum.map(Masthead.CLI.Tools.definitions(), & &1.name)
 
-      for name <- ~w(update_site get_theme set_theme_tokens list_themes use_theme create_page
+      for name <- ~w(update_site get_theme set_theme_tokens create_page
                      create_post),
           do: assert(name in names and text =~ name)
     end
@@ -496,6 +496,72 @@ defmodule MastheadWeb.CliTest do
       assert ok(context, "use_theme", %{theme: Themes.get_built_in_by_slug("default").id})[
                "pages_without_template"
              ] == ["home"]
+    end
+
+    defp pull(%{token: token, site: site}, params \\ %{}),
+      do: token |> api() |> get("/api/cli/v1/sites/#{site.slug}/theme", params)
+
+    test "a theme comes back whole, and can be pushed again", context do
+      extra = %{"assets/fonts/a.woff2" => <<0, 255>>, "assets/app.js" => "1"}
+      zip = theme_zip("mine", "1.0.0", extra)
+      assert push_theme(context, zip).status == 200
+
+      conn = pull(context)
+      assert response_content_type(conn, :zip) =~ "application/zip"
+      {:ok, sent} = :zip.unzip(File.read!(zip.path), [:memory])
+      {:ok, got} = :zip.unzip(response(conn, 200), [:memory])
+      assert Enum.sort(got) == Enum.sort(sent)
+
+      # By name too, when the site is on another.
+      ok(context, "use_theme", %{theme: "default"})
+      assert pull(context, %{theme: "mine"}).status == 200
+      assert json_response(pull(context), 422)["error"] =~ "masthead new"
+    end
+
+    test "only the author gets a theme's source", %{site: site} = context do
+      {:ok, theme} = Themes.Package.install(theme_zip("theirs", "1.0.0").path, new_user().id)
+      assert json_response(pull(context, %{theme: theme.id}), 422)["error"] =~ "There is no theme"
+
+      {:ok, _} = Themes.publish_theme(theme)
+      assert %{"in_use" => true} = ok(context, "use_theme", %{theme: "theirs"})
+      assert Repo.reload(site).theme_id == theme.id
+      assert json_response(pull(context), 422)["error"] =~ "someone else's"
+    end
+
+    test "a name means yours first, and never guesses between others'", context do
+      name = "dup#{System.unique_integer([:positive])}"
+
+      [a, b] =
+        for _ <- 1..2 do
+          {:ok, theme} = Themes.Package.install(theme_zip(name, "1.0.0").path, new_user().id)
+          {:ok, theme} = Themes.publish_theme(theme)
+          theme
+        end
+
+      error = refused(context, "use_theme", %{theme: name})
+      assert error =~ "#{a.id} (" and error =~ "#{b.id} ("
+
+      assert ok(context, "use_theme", %{theme: to_string(b.id)})["id"] == b.id
+      # Now it is the site's.
+      assert ok(context, "get_theme", %{theme: name})["id"] == b.id
+
+      {:ok, mine} = Themes.Package.install(theme_zip(name, "1.0.0").path, context.user.id)
+      assert ok(context, "get_theme", %{theme: name})["id"] == mine.id
+      assert ok(context, "get_theme", %{theme: "MINE"})["id"] == mine.id
+    end
+
+    test "your themes say which sites they're on, without naming others'", context do
+      {:ok, theme} = Themes.Package.install(theme_zip("mine", "1.0.0").path, context.user.id)
+      stranger = new_user()
+
+      for {user, prefix} <- [{context.user, "a"}, {stranger, "z"}] do
+        slug = "#{prefix}#{System.unique_integer([:positive])}"
+        {:ok, site} = Sites.create_site(%{"slug" => slug, "name" => "S"}, user)
+        {:ok, _} = Sites.update_settings(site, %{"theme_id" => theme.id})
+      end
+
+      assert [%{"used_by" => %{"sites" => ["a" <> _], "others" => 1}, "public" => false}] =
+               ok(context, "list_themes", %{from: "mine"})
     end
 
     test "activate=false only installs", %{site: site} = context do
