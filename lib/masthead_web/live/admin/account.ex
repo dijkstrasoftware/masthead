@@ -4,6 +4,8 @@ defmodule MastheadWeb.AdminLive.Account do
   display name, both edited in place), their product-email opt-out, and
   their security settings.
 
+  It also lists the computers the Masthead CLI is logged in on, to log them out.
+
   Changing the password opens a dialog rather than sitting on the page —
   it's a rare, deliberate act, not a field you scroll past. Disabling the
   account stays a plain form post: it clears the session, which a LiveView
@@ -25,7 +27,8 @@ defmodule MastheadWeb.AdminLive.Account do
        editing_name?: false,
        password_open?: false,
        password_error: nil,
-       upload_error: nil
+       upload_error: nil,
+       cli_logins: Accounts.list_cli_logins(socket.assigns.current_user)
      )
      |> assign_name_form()
      |> allow_upload(:avatar,
@@ -83,6 +86,21 @@ defmodule MastheadWeb.AdminLive.Account do
       {:error, _reason} ->
         {:noreply, put_flash(socket, :error, "Your email preference couldn't be saved.")}
     end
+  end
+
+  # ---- the CLI ----
+
+  def handle_event("log_out_cli", %{"id" => id}, socket) do
+    user = socket.assigns.current_user
+
+    # Only ids from the list: anything else on the socket is a forged event.
+    if login = Enum.find(socket.assigns.cli_logins, &(to_string(&1.id) == id)),
+      do: Accounts.delete_cli_login(user, login.id)
+
+    {:noreply,
+     socket
+     |> assign(cli_logins: Accounts.list_cli_logins(user))
+     |> put_flash(:info, "The CLI is logged out there.")}
   end
 
   # ---- password (dialog) ----
@@ -328,6 +346,35 @@ defmodule MastheadWeb.AdminLive.Account do
                 }
               }
             </script>
+          </section>
+
+          <section class="settings-section" id="cli-logins">
+            <header class="settings-section-head">
+              <h2>Command line</h2>
+              <p>
+                Computers where the Masthead CLI, and any AI agent using it, works as you.
+              </p>
+            </header>
+
+            <div class="settings-fields account-fields">
+              <p :if={@cli_logins == []} class="muted account-hint">
+                None. Run <code>masthead login</code> to build sites from the command line.
+              </p>
+              <div :for={login <- @cli_logins} id={"cli-login-#{login.id}"} class="account-row">
+                <div>
+                  <div class="account-row-label">{login.device}</div>
+                  <p class="muted account-hint">
+                    Logged in {Calendar.strftime(login.inserted_at, "%B %-d, %Y")}, last used {Calendar.strftime(
+                      login.last_used_at,
+                      "%B %-d, %Y"
+                    )}
+                  </p>
+                </div>
+                <button type="button" class="btn" phx-click="log_out_cli" phx-value-id={login.id}>
+                  Log out
+                </button>
+              </div>
+            </div>
           </section>
 
           <section class="settings-section">

@@ -4310,6 +4310,8 @@ li:nth-child(2) > .home-flow-line::after { animation-delay: 3.2s; }
   transition: background 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
 }
 .auth-form button[type="submit"]:hover { background: var(--landing-accent-hover); transform: translateY(-1px); box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3); }
+.auth-form button[type="submit"].auth-secondary { margin-top: 0; background: transparent; color: var(--landing-muted); box-shadow: none; }
+.auth-form button[type="submit"].auth-secondary:hover { background: rgba(11, 13, 18, 0.05); transform: none; }
 .auth-password { position: relative; display: block; }
 .auth-password input { padding-right: 2.75rem; }
 .auth-password-toggle {

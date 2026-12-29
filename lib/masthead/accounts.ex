@@ -85,6 +85,84 @@ defmodule Masthead.Accounts do
     Repo.delete_all(UserToken.by_user_and_contexts_query(user, contexts))
   end
 
+  ## The Masthead CLI (docs/cli.md)
+
+  @doc """
+  A one-time code for the CLI that asked `user` to log it in. `code_challenge`
+  is its PKCE challenge: the SHA-256 of a verifier only that CLI knows.
+  """
+  def create_cli_code(%User{} = user, code_challenge) when is_binary(code_challenge) do
+    {raw, user_token} = UserToken.build_cli_code(user, code_challenge)
+    Repo.insert!(user_token)
+    raw
+  end
+
+  @doc """
+  Trades a code and its PKCE verifier for a CLI login. The code is gone after one
+  try, right or wrong. Returns `{:ok, token, user}` or `:error`.
+  """
+  def log_in_cli(code, verifier, device) when is_binary(code) and is_binary(verifier) do
+    with {:ok, query} <- UserToken.cli_code_query(code),
+         {1, [%UserToken{} = row]} <- Repo.delete_all(select(query, [t], t)),
+         true <- Plug.Crypto.secure_compare(row.code_challenge, pkce_challenge(verifier)),
+         %User{disabled_at: nil} = user <- Repo.get(User, row.user_id) do
+      {token, user_token} = UserToken.build_cli_token(user, device_name(device))
+      Repo.insert!(user_token)
+      {:ok, token, user}
+    else
+      _ -> :error
+    end
+  end
+
+  def log_in_cli(_code, _verifier, _device), do: :error
+
+  defp pkce_challenge(verifier),
+    do: :sha256 |> :crypto.hash(verifier) |> Base.url_encode64(padding: false)
+
+  # A label the CLI sends about itself: shown in a list, never trusted.
+  defp device_name(name) when is_binary(name) do
+    case name |> String.replace(~r/[^[:print:]]/u, "") |> String.trim() |> String.slice(0, 80) do
+      "" -> "Unknown computer"
+      name -> name
+    end
+  end
+
+  defp device_name(_name), do: "Unknown computer"
+
+  @doc """
+  Who a CLI token is for, while it is good; `nil` otherwise, and for a disabled
+  account. Its last use moves on at most once an hour, so calls stay reads.
+  """
+  def get_user_by_cli_token(raw) when is_binary(raw) do
+    with {:ok, query} <- UserToken.cli_token_query(raw),
+         %UserToken{user: %User{disabled_at: nil} = user} = row <-
+           Repo.one(preload(query, :user)) do
+      now = DateTime.utc_now(:second)
+
+      if DateTime.diff(now, row.last_used_at) > 3600,
+        do: row |> Ecto.Changeset.change(last_used_at: now) |> Repo.update(stale_error_field: :id)
+
+      user
+    else
+      _ -> nil
+    end
+  end
+
+  @doc "Logs a CLI out: its token stops working. `:ok` either way."
+  def delete_cli_token(raw) when is_binary(raw) do
+    with {:ok, query} <- UserToken.cli_token_query(raw), do: Repo.delete_all(query)
+    :ok
+  end
+
+  @doc "The computers the CLI is logged in on as `user`."
+  def list_cli_logins(%User{} = user), do: Repo.all(UserToken.cli_logins_query(user))
+
+  @doc "Ends one of `user`'s CLI logins by id."
+  def delete_cli_login(%User{} = user, id) do
+    Repo.delete_all(where(UserToken.cli_logins_query(user) |> exclude(:order_by), id: ^id))
+    :ok
+  end
+
   ## Email confirmation
 
   @doc """

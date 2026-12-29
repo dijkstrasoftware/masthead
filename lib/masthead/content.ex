@@ -185,6 +185,22 @@ defmodule Masthead.Content do
     Repo.one!(from p in Post, where: p.site_id == ^site_id and p.id == ^id, preload: :tags)
   end
 
+  @doc "A site's post by id (integer) or slug (string), draft or not; `nil` without one."
+  def fetch_post(site_id, ref),
+    do: Repo.one(from p in by_ref(Post, ref), where: p.site_id == ^site_id, preload: :tags)
+
+  @doc "A site's page by id (integer) or slug (string), draft or not; `nil` without one."
+  def fetch_page(site_id, ref),
+    do: Repo.one(from p in by_ref(Page, ref), where: p.site_id == ^site_id, preload: :filter_tags)
+
+  @max_id 9_223_372_036_854_775_807
+
+  defp by_ref(schema, id) when is_integer(id) and id in 1..@max_id,
+    do: from(r in schema, where: r.id == ^id)
+
+  defp by_ref(schema, slug) when is_binary(slug), do: from(r in schema, where: r.slug == ^slug)
+  defp by_ref(schema, _ref), do: from(r in schema, where: false)
+
   def get_published_post_by_slug(site_id, slug) do
     Repo.one(
       from p in Post,

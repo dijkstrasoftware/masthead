@@ -28,6 +28,31 @@ defmodule MastheadWeb.Router do
     plug MastheadWeb.Attribution
   end
 
+  # The Masthead CLI (docs/cli.md): its own token, so no session and no CSRF.
+  pipeline :cli do
+    plug :accepts, ["json"]
+    plug MastheadWeb.CliAuth
+  end
+
+  scope "/api/cli/v1", MastheadWeb do
+    # Trades the browser's one-time code for a token, so it has none yet.
+    post "/login", CliController, :login
+  end
+
+  scope "/api/cli/v1", MastheadWeb do
+    pipe_through :cli
+
+    get "/me", CliController, :me
+    delete "/session", CliController, :logout
+    get "/tools", CliController, :tools
+    get "/sites", CliController, :sites
+    post "/sites", CliController, :create_site
+    get "/sites/:slug/instructions", CliController, :instructions
+    post "/sites/:slug/call", CliController, :call_tool
+    post "/sites/:slug/theme", CliController, :push_theme
+    post "/sites/:slug/uploads", CliController, :upload
+  end
+
   # Served here, not by Plug.Static, which would also answer on every tenant host.
   scope "/", MastheadWeb do
     get "/robots.txt", PageController, :seo_file
@@ -111,6 +136,10 @@ defmodule MastheadWeb.Router do
     # verified-user pipeline (it exempts "/verify") so it's the one authenticated
     # page a suspended user can reach.
     get "/verify", VerifyController, :show
+
+    # Where `masthead login` sends the browser.
+    get "/cli/authorize", CliAuthorizeController, :new
+    post "/cli/authorize", CliAuthorizeController, :create
 
     post "/account/disable", AccountController, :disable
     get "/:site_slug/uploads/:id/file", UploadFileController, :show

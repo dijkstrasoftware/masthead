@@ -60,6 +60,31 @@ defmodule Masthead.Themes.PackageTest do
     File.rm(zip_path)
   end
 
+  test "two owners' themes with one slug and version keep their own files", %{user: user} do
+    {:ok, other} =
+      Accounts.register_user(%{
+        "email" => "package-test-#{System.unique_integer([:positive])}@example.com",
+        "password" => "password1234"
+      })
+
+    slug = "same#{System.unique_integer([:positive])}"
+    files = valid_files(slug)
+    {:ok, mine} = Package.install(build_zip(Map.put(files, "theme.css", "/* mine */")), user.id)
+    {:ok, _} = Package.install(build_zip(Map.put(files, "theme.css", "/* theirs */")), other.id)
+
+    assert {:ok, "/* mine */"} = Masthead.Storage.read(Path.join(mine.storage_path, "theme.css"))
+  end
+
+  test "rejects a version that isn't one path segment", %{user: user} do
+    slug = "escape#{System.unique_integer([:positive])}"
+
+    for version <- ["../../x", "..", "1/0"] do
+      zip_path = build_zip(valid_files(slug) |> put_version(version))
+      assert {:error, {:manifest_invalid, _}} = Package.install(zip_path, user.id)
+      File.rm(zip_path)
+    end
+  end
+
   test "rejects an archive that exceeds the size cap", %{user: user} do
     slug = "bloat#{System.unique_integer([:positive])}"
     # 26 MB of repeating chars compresses to a few KB but trips the 25 MB
