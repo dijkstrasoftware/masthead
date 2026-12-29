@@ -66,6 +66,18 @@ defmodule Masthead.Storage.Local do
     end
   end
 
+  @impl true
+  def list(rel_path) when is_binary(rel_path) do
+    dir = absolute(rel_path)
+
+    {:ok,
+     Path.join(dir, "**")
+     |> Path.wildcard(match_dot: true)
+     |> Enum.filter(&File.regular?/1)
+     |> Enum.map(&Path.relative_to(&1, dir))
+     |> Enum.sort()}
+  end
+
   def absolute(rel_path), do: Path.join(root_path(), rel_path)
 
   @doc "Storage root on disk. Public so Plug.Static can call into it."

@@ -35,7 +35,10 @@ defmodule Masthead.CLI.Instructions do
   2. `update_site`: name, title and description.
   3. The look, one of:
      - The theme it has: `get_theme`, then `set_theme_tokens`.
-     - One from the marketplace: `list_themes {"from": "marketplace"}`, then `use_theme`.
+     - One from the marketplace: `masthead theme list --marketplace`, then
+       `masthead theme use <name>`.
+     - One the person made before: `masthead theme pull <name>` gets its files, to change
+       and push again.
      - One of your own, when the person wants a design made for them (see below).
   4. `masthead upload logo.png hero.jpg`: each answers an `id` (for `file` fields) and a
      `url` (for bodies).
@@ -72,7 +75,9 @@ defmodule Masthead.CLI.Instructions do
       masthead theme push --bump     # every push after that: the version has to go up
 
   A theme belongs to the account that pushed it, and pushing a new version changes every
-  site that uses it.
+  site that uses it, at once. When there are others than this one, `theme push` stops and
+  says which. Ask the person before you repeat it with `--yes`; to change only this site,
+  give the theme another `slug` in its manifest and push that.
 
       manifest.json                  name, slug, version, and the fields people can set
       theme.css                      reaches the layout as {{ theme.css }}

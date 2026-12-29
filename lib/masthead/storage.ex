@@ -25,6 +25,9 @@ defmodule Masthead.Storage do
   """
   def read(rel_path), do: adapter().read(rel_path)
 
+  @doc "Every file under the directory `rel_path`, as paths relative to it."
+  def list(rel_path), do: adapter().list(rel_path)
+
   @doc """
   Local-disk-only helper kept on the top-level module so the Endpoint's
   `Plug.Static` can resolve it at startup regardless of which adapter is

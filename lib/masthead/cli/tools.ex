@@ -21,6 +21,7 @@ defmodule Masthead.CLI.Tools do
   @string %{type: "string"}
   @boolean %{type: "boolean"}
   @ref %{type: ["string", "integer"], description: "Its slug, or its id."}
+  @theme_ref %{type: ["string", "integer"], description: "Its slug, name or id."}
   @names %{type: "array", items: %{type: "string"}}
   @values %{type: "object", description: "Values by field key; null resets one to its default."}
 
@@ -82,18 +83,22 @@ defmodule Masthead.CLI.Tools do
      "Takes the site offline for visitors, or brings it back. Only undoes an owner's own take-down.",
      %{online: @boolean}, ["online"]},
     {:read, "list_themes",
-     "Themes by where they are: installed on the site (default), mine (uploaded by you), or the marketplace.",
+     "Themes by where they are: installed on the site (default), mine (uploaded by you), or the marketplace. Yours say in used_by which sites an update changes.",
      %{
        from: %{type: "string", enum: ["installed", "mine", "marketplace"]},
        search: @string
      }, []},
     {:read, "get_theme",
      "What a theme can be set up with: its tokens, page and post options, and theme pages with theirs. Of the site's own theme, the token values too.",
-     %{theme: %{type: "integer", description: "Its id; the site's own theme when left out."}},
-     []},
+     %{
+       theme: %{
+         type: ["string", "integer"],
+         description: "Its slug, name or id; the site's own theme when left out."
+       }
+     }, []},
     {:write, "use_theme",
      "Puts the site on a theme, installing it first when needed. Token values the new theme also knows stay.",
-     %{theme: %{type: "integer", description: "Its id, from list_themes."}}, ["theme"]},
+     %{theme: @theme_ref}, ["theme"]},
     {:write, "set_theme_tokens",
      "Sets the site's theme tokens: colors, fonts, logo, menus, whatever the theme declares (get_theme). Tokens not given stay. An object or list is replaced whole.",
      %{tokens: @values}, ["tokens"]},
@@ -247,7 +252,7 @@ defmodule Masthead.CLI.Tools do
         {:ok, theme_list(themes, site)}
 
       "mine" ->
-        {:ok, theme_list(Themes.list_themes(user.id, search), site)}
+        {:ok, with_use(Themes.list_themes(user.id, search), site, user)}
 
       "marketplace" ->
         {:ok, theme_list(Enum.take(Themes.list_marketplace(user.id, :all, search), 50), site)}
@@ -691,15 +696,48 @@ defmodule Masthead.CLI.Tools do
 
   # Only themes this person could see in the admin: someone's private theme reads
   # as missing.
-  defp find_theme(site, user, id) do
-    theme = if is_integer(id) and id in 1..9_223_372_036_854_775_807, do: Themes.get_theme(id)
+  @doc """
+  The theme `ref` means to `user` on `site`: an id, a slug or a name. Several people
+  can have a theme of one name, so yours goes first, then the site's, then the
+  marketplace's.
+  """
+  def find_theme(site, user, ref) do
+    installed = Themes.installed_theme_ids(site.id)
 
-    if theme &&
-         (theme.source == "built_in" or theme.public or theme.owner_id == user.id or
-            theme.id in Themes.installed_theme_ids(site.id)),
-       do: {:ok, theme},
-       else: {:error, "There is no theme #{inspect(id)}: list_themes has them."}
+    themes = themes_meant(ref)
+
+    [
+      &(&1.owner_id == user.id),
+      &(&1.source == "built_in" or &1.id in installed),
+      & &1.public
+    ]
+    |> Enum.find_value([], fn tier ->
+      with [] <- Enum.filter(themes, tier), do: nil
+    end)
+    |> case do
+      [theme] ->
+        {:ok, theme}
+
+      [] ->
+        {:error, "There is no theme #{inspect(ref)}: list_themes has them."}
+
+      several ->
+        ids = Enum.map_join(several, ", ", &"#{&1.id} (#{&1.name} #{&1.version})")
+        {:error, "Several themes are called #{ref}; give the id of one: #{ids}."}
+    end
   end
+
+  defp themes_meant(id) when is_integer(id) and id in 1..9_223_372_036_854_775_807,
+    do: List.wrap(Themes.get_theme(id))
+
+  defp themes_meant(ref) when is_binary(ref) do
+    case {Themes.list_themes_called(ref), Integer.parse(ref)} do
+      {[], {id, ""}} -> themes_meant(id)
+      {themes, _} -> themes
+    end
+  end
+
+  defp themes_meant(_ref), do: []
 
   defp listing(input) do
     with {:ok, limit} <- limit(input) do
@@ -765,6 +803,20 @@ defmodule Masthead.CLI.Tools do
   end
 
   defp theme_list(themes, site), do: Enum.map(themes, &theme_view(site, &1))
+
+  # Other people's sites are a number: whose they are isn't the author's to know.
+  defp with_use(themes, site, user) do
+    using = Themes.sites_using(Enum.map(themes, & &1.id))
+    yours = MapSet.new(Sites.list_sites_for_user(user.id), & &1.slug)
+
+    for theme <- themes do
+      {own, others} = using |> Map.get(theme.id, []) |> Enum.split_with(&(&1 in yours))
+
+      site
+      |> theme_view(theme)
+      |> Map.merge(%{public: theme.public, used_by: %{sites: own, others: length(others)}})
+    end
+  end
 
   defp theme_view(site, theme) do
     %{

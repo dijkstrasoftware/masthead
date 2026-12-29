@@ -77,6 +77,30 @@ defmodule Masthead.Storage.S3 do
     end
   end
 
+  # The slash keeps `1.0.0` from also listing `1.0.01`. A page holds 1000 keys.
+  @impl true
+  def list(rel_path), do: list_page(rel_path <> "/", nil, [])
+
+  defp list_page(prefix, token, found) do
+    opts = [prefix: prefix] ++ if(token, do: [continuation_token: token], else: [])
+
+    case bucket() |> S3.list_objects_v2(opts) |> ExAws.request() do
+      {:ok, %{body: body}} ->
+        found = Enum.map(body.contents, &String.replace_prefix(&1.key, prefix, "")) ++ found
+
+        case body do
+          %{is_truncated: "true", next_continuation_token: next} when next != "" ->
+            list_page(prefix, next, found)
+
+          _ ->
+            {:ok, Enum.sort(found)}
+        end
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
   @impl true
   def url(rel_path) do
     "#{public_url()}/#{rel_path}"
