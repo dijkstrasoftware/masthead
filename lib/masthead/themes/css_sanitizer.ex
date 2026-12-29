@@ -48,15 +48,37 @@ defmodule Masthead.Themes.CssSanitizer do
   @doc """
   Sanitize a single token value. Strips characters that would let a
   malicious token break out of `--key: <value>;`.
+
+  A value can also be a plain sentence, from a text setting. CSS takes the apostrophe
+  in "don't" as the start of a string, and with it every token after this one. A value
+  that leaves something open loses the characters that can do so; others stay as they are.
   """
   @spec sanitize_token_value(String.t() | nil) :: String.t()
   def sanitize_token_value(nil), do: ""
 
   def sanitize_token_value(value) when is_binary(value) do
-    value
-    |> String.replace(~r/[{}<>;"\r\n]/, "")
-    |> String.trim()
+    value = value |> String.replace(~r/[{}<>;"\r\n]/, "") |> String.trim()
+
+    if closed?(value), do: value, else: String.replace(value, ~r/['\\()\[\]*]/, "")
   end
 
   def sanitize_token_value(other), do: sanitize_token_value(to_string(other))
+
+  # Whether a value ends everything it starts. Whole strings, comments and escapes are
+  # taken out first, as anything can be in them.
+  defp closed?(value) do
+    ~r{'(?:[^'\\]|\\.)*'|/\*.*?\*/|\\.}
+    |> Regex.replace(value, " ")
+    |> closed?([])
+  end
+
+  # The second argument holds the brackets still to come, the next one first.
+  defp closed?("", expected), do: expected == []
+  defp closed?("(" <> rest, expected), do: closed?(rest, [")" | expected])
+  defp closed?("[" <> rest, expected), do: closed?(rest, ["]" | expected])
+  defp closed?(")" <> rest, [")" | expected]), do: closed?(rest, expected)
+  defp closed?("]" <> rest, ["]" | expected]), do: closed?(rest, expected)
+  defp closed?("/*" <> _rest, _expected), do: false
+  defp closed?(<<char, _rest::binary>>, _expected) when char in ~c"')]\\", do: false
+  defp closed?(<<_char, rest::binary>>, expected), do: closed?(rest, expected)
 end

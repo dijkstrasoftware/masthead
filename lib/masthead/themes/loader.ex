@@ -70,7 +70,7 @@ defmodule Masthead.Themes.Loader do
   def read_from_source!(%Theme{source: "built_in", storage_path: path} = theme) do
     reader = priv_reader(path)
     # Built-ins are on disk, so we can list the pages/ folder directly.
-    read_with(theme, reader, asset_base_for(path), priv_page_template_names(path))
+    read_with(theme, reader, asset_base(theme), priv_page_template_names(path))
   end
 
   def read_from_source!(
@@ -79,7 +79,7 @@ defmodule Masthead.Themes.Loader do
     reader = storage_reader(path)
     # Object storage can't be listed, so uploaded themes carry the discovered
     # page-template names in their persisted manifest (written at install time).
-    read_with(theme, reader, asset_base_for(path), manifest_page_template_names(manifest))
+    read_with(theme, reader, asset_base(theme), manifest_page_template_names(manifest))
   end
 
   @doc """
@@ -282,5 +282,10 @@ defmodule Masthead.Themes.Loader do
     end
   end
 
-  defp asset_base_for(storage_path), do: "/uploads/" <> storage_path <> "/assets"
+  @doc """
+  Where a theme's `assets/` are served: from the storage they are in, which on S3 is
+  another host than the site's.
+  """
+  @spec asset_base(Theme.t()) :: String.t()
+  def asset_base(%Theme{storage_path: path}), do: Masthead.Storage.url(path <> "/assets")
 end
