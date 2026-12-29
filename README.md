@@ -135,7 +135,9 @@ container unless that path is a mounted volume.
 | `AWS_PUBLIC_URL_S3` | `https://<bucket>.<endpoint-host>` | Base URL files are served from, e.g. a CDN or custom domain in front of the bucket |
 
 The bucket must allow public reads (bucket policy or per-object ACL) for
-image embeds to resolve in browsers.
+image embeds to resolve in browsers. It also needs a CORS rule that allows
+`GET` from any origin (`*`): browsers refuse a theme's fonts and JavaScript
+modules from another host without one.
 
 ### Optional — social sign-in
 

@@ -45,6 +45,39 @@ defmodule Masthead.Themes.CssSanitizerTest do
       refute CssSanitizer.sanitize_token_value("red; } body { display: none") =~ ";"
     end
 
+    test "leaves whole strings, functions, comments and escapes intact" do
+      for value <- [
+            "'Open Sans', sans-serif",
+            "'it\\'s', serif",
+            "calc(100% - (2 * 1rem))",
+            "url(https://cdn.example/a/1-2.svg)",
+            "[full-start] 1fr [full-end]",
+            "'(' attr(x)",
+            "red /* don't */",
+            "12 / 3",
+            "/'a'* b",
+            "Café, 18 €"
+          ] do
+        assert CssSanitizer.sanitize_token_value(value) == value
+      end
+    end
+
+    test "leaves nothing open that would swallow the tokens after it" do
+      for {value, safe} <- [
+            {"Please don't", "Please dont"},
+            {"Closed :(", "Closed :"},
+            {"Open (daily", "Open daily"},
+            {"a) b", "a b"},
+            {"([)]", ""},
+            {"C:\\", "C:"},
+            {"'x\\'", "x"},
+            {"see /* this", "see / this"},
+            {"//** b", "// b"}
+          ] do
+        assert CssSanitizer.sanitize_token_value(value) == safe
+      end
+    end
+
     test "nil → empty string" do
       assert CssSanitizer.sanitize_token_value(nil) == ""
     end

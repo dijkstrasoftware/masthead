@@ -618,7 +618,7 @@ defmodule Masthead.Themes.Package do
       page_templates: bundle.page_templates,
       page_configs: bundle.page_configs,
       css: bundle.css,
-      asset_base: "/uploads/" <> theme.storage_path <> "/assets"
+      asset_base: Loader.asset_base(theme)
     }
 
     # Same key shape as Loader uses.
