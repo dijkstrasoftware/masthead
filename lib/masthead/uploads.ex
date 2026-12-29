@@ -205,6 +205,16 @@ defmodule Masthead.Uploads do
   @doc "The site's storage limit in bytes: its own override, else the default."
   def storage_limit(site), do: site.storage_limit_bytes || @default_storage_limit
 
+  @doc """
+  Whether `filename` has an extension of a kind of file sites can store. A caller
+  that isn't a browser form should check it before `store_image/2`, which also takes
+  the content type's word for it.
+  """
+  def allowed_filename?(filename),
+    do: String.downcase(Path.extname(filename)) in @allowed_extensions
+
+  def allowed_extensions, do: @allowed_extensions
+
   @doc "Bytes of uploads the site currently stores."
   def storage_used(site_id) do
     Repo.one(

@@ -17,7 +17,7 @@ defmodule Masthead.Themes.Package do
     3. Validates `manifest.json`, parses every `.liquid` template through
        the sandbox, and reads `theme.css`.
     4. Promotes the extracted files into `Masthead.Storage` at
-       `themes/<slug>/<version>/...`.
+       `themes/u<owner>/<slug>/<version>/...`.
     5. Inserts a new row, or — if a theme with the same slug already
        exists for this owner and the uploaded `version` is strictly
        newer (semver) — updates the existing row in place. Then warms
@@ -61,6 +61,72 @@ defmodule Masthead.Themes.Package do
         # nothing to clean up if we never reached extract_to_tmp; cleanup
         # is best-effort and silent on success too
         err
+    end
+  end
+
+  @doc "Says why `install/2` refused an archive, for the person who sent it."
+  def format_error(reason) do
+    case reason do
+      {:archive_too_large, _, _} ->
+        "Archive exceeds the 5 MB size cap."
+
+      {:too_many_files, _, max} ->
+        "Archive contains more than #{max} files."
+
+      {:uncompressed_too_large, _, _} ->
+        "Archive's uncompressed contents exceed the cap."
+
+      {:archive_invalid, _} ->
+        "That doesn't look like a valid zip file."
+
+      :manifest_missing ->
+        "manifest.json is missing from the archive."
+
+      {:manifest_invalid, msgs} ->
+        "manifest.json: " <> Enum.join(msgs, "; ")
+
+      {:template_missing, name} ->
+        "templates/#{name}.liquid is missing."
+
+      {:template_invalid, name, _} ->
+        "templates/#{name}.liquid failed to parse."
+
+      {:page_template_invalid, name, _} ->
+        "templates/pages/#{name}.liquid failed to parse."
+
+      {:page_config_invalid, name, msgs} ->
+        "templates/pages/#{name}.json: " <> Enum.join(msgs, "; ")
+
+      :theme_css_missing ->
+        "theme.css is missing."
+
+      {:slug_reserved, slug} ->
+        "Slug \"#{slug}\" is reserved."
+
+      {:version_not_newer, slug, old, new} ->
+        "Theme \"#{slug}\" is already at #{old}; uploaded version #{new} is not newer. " <>
+          "Bump the version in manifest.json to update it."
+
+      {:version_unparseable, v} ->
+        "Version \"#{v}\" isn't valid semver (e.g. 1.2.0) — required to update an existing theme."
+
+      {:db_write, _changeset} ->
+        "Could not save the theme. Check the manifest and try again."
+
+      {:disallowed_asset, name} ->
+        "Asset \"#{name}\" has an unsupported file extension."
+
+      {:traversal, name} ->
+        "Unsafe path in entry \"#{name}\"."
+
+      {:absolute_path, name} ->
+        "Absolute path in entry \"#{name}\"."
+
+      {:backslash, name} ->
+        "Windows-style path separator in entry \"#{name}\"."
+
+      other ->
+        "Upload failed: #{inspect(other)}"
     end
   end
 
@@ -372,7 +438,14 @@ defmodule Masthead.Themes.Package do
     {:error, {:slug_reserved, slug}}
   end
 
-  defp resolve_target(%Manifest{slug: slug, version: new_version}, owner_id) do
+  # The version becomes a directory name in storage.
+  defp resolve_target(%Manifest{version: version} = manifest, owner_id) do
+    if version =~ ~r/\A[0-9A-Za-z][0-9A-Za-z.+_-]*\z/,
+      do: install_or_update(manifest, owner_id),
+      else: {:error, {:manifest_invalid, ["version: must look like 1.0.0"]}}
+  end
+
+  defp install_or_update(%Manifest{slug: slug, version: new_version}, owner_id) do
     case Masthead.Repo.get_by(Theme, slug: slug, owner_id: owner_id, source: "uploaded") do
       nil ->
         {:ok, :install}
@@ -403,7 +476,8 @@ defmodule Masthead.Themes.Package do
     # to a fresh directory; the previous version's files stay in storage
     # (orphaned, harmless — versioned storage is forward-compatible with
     # a future rollback feature).
-    storage_path = Theme.upload_storage_path(manifest.slug, manifest.version)
+    # Slugs are only unique per owner, so the owner is part of it too.
+    storage_path = Theme.upload_storage_path(owner_id, manifest.slug, manifest.version)
 
     case promote_files(bundle, storage_path) do
       :ok ->

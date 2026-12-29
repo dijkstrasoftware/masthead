@@ -12,7 +12,7 @@ defmodule Masthead.Themes.Theme do
 
   The CSS body and template sources do **not** live in this row. The
   `storage_path` field points to either a `priv/themes/<slug>` directory
-  (for built-ins) or `themes/<slug>/<version>/` inside `Masthead.Storage`
+  (for built-ins) or `themes/u<owner>/<slug>/<version>/` inside `Masthead.Storage`
   (for uploads). The renderer reads files through `Masthead.Themes.Loader`
   and caches the parsed results in `:persistent_term`.
   """
@@ -154,6 +154,11 @@ defmodule Masthead.Themes.Theme do
   @doc "Slugs that can never be claimed by uploaded themes."
   def reserved_slugs, do: @reserved_slugs
 
-  @doc "Storage adapter path for an uploaded theme."
-  def upload_storage_path(slug, version), do: Path.join(["themes", slug, version])
+  @doc """
+  Storage adapter path for an uploaded theme. Scoped by owner, as slugs are:
+  two people's "portfolio" 1.0.0 must not write over each other's files. Themes
+  uploaded before that keep the path stored in their row.
+  """
+  def upload_storage_path(owner_id, slug, version),
+    do: Path.join(["themes", "u#{owner_id}", slug, version])
 end

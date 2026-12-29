@@ -49,6 +49,10 @@ as a single Phoenix/OTP release.
   tokens also become CSS custom properties (`--accent`).
 - **Object storage** is pluggable via `Masthead.Storage.Adapter`
   (`Local` for dev, `S3` for prod). Call sites are adapter-agnostic.
+- **The CLI's API** (`/api/cli/v1`, `docs/cli.md`) lets an AI agent build a
+  site: `Masthead.CLI.Tools` holds the tools, `Masthead.CLI.Instructions`
+  what the agent is told. A change to theme variables, field types or what a
+  site can hold has to reach both.
 - **Content sanitization**: all post/page bodies pass through
   `Masthead.Content.HTML.Scrubber` (HtmlSanitizeEx). It allows structural
   tags + `class`/`id` but strips `<script>`, `<style>`, `on*`,

@@ -75,6 +75,19 @@ password: password1234
 In dev, a `.env` file in the project root is loaded automatically, so you
 can put any of the variables below there (e.g. to try social sign-in).
 
+## Build a site from the command line
+
+The [Masthead CLI](https://github.com/dijkstrasoftware/masthead-cli) makes sites,
+themes and content without the admin, and is made for AI agents to use:
+
+```sh
+masthead login                                  # once, in the browser
+masthead sites create bakery --name "The Bakery"
+masthead instructions                           # what an agent reads first
+```
+
+[docs/cli.md](docs/cli.md) has how it works on this side.
+
 ## Configuration
 
 All prod config is read from environment variables (see
