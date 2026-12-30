@@ -45,7 +45,6 @@ defmodule MastheadWeb.AdminLive.ModuleNav do
 
   @doc "The part of the admin a module is, as `active` in the shell."
   def area(key) when is_map_key(@pages, key), do: @pages[key].path
-  def area("bookings"), do: :bookings
 
   def icon_name(key) when is_map_key(@pages, key), do: @pages[key].icon
 
