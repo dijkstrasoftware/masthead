@@ -3,7 +3,7 @@ defmodule MastheadWeb.AdminLive.SiteSettings do
   on_mount {MastheadWeb.AdminLive.Hooks, :load_site}
 
   import MastheadWeb.AdminLive.Components
-  alias Masthead.{Actions, Licenses, Realtime, Sites, Content}
+  alias Masthead.{Actions, Billing, Licenses, Realtime, Sites, Content}
   alias Masthead.Content.Tag
 
   @impl true
@@ -24,7 +24,9 @@ defmodule MastheadWeb.AdminLive.SiteSettings do
        editing_tag: nil,
        tag_form: nil,
        tag_slug_touched: false,
-       plans: Licenses.plans(),
+       plans: Licenses.plans_for(site),
+       billed?: Billing.subscription_id(site) != nil,
+       license_line?: Billing.license_beside_modules?(site),
        upgrade_modal?: false,
        host: site_host(),
        slug_modal?: false,
@@ -76,6 +78,15 @@ defmodule MastheadWeb.AdminLive.SiteSettings do
   def handle_event("billing_portal", _params, socket) do
     site = socket.assigns.site
     leave_for(socket, Licenses.portal_url(site, settings_url(site)))
+  end
+
+  # Only offered beside modules: the billing portal can't end one line of a
+  # subscription, only all of it.
+  def handle_event("cancel_license", _params, socket) do
+    case Billing.cancel(socket.assigns.site, "license") do
+      {:ok, site} -> {:noreply, assign(socket, site: site, license_line?: false)}
+      {:error, reason} -> {:noreply, put_flash(socket, :error, reason)}
+    end
   end
 
   def handle_event("save", %{"site" => params}, socket) do
@@ -479,14 +490,25 @@ defmodule MastheadWeb.AdminLive.SiteSettings do
                   </.link>
                 </span>
 
-                <button
-                  :if={Licenses.paid?(@site) and Licenses.billable?(@site)}
-                  type="button"
-                  phx-click="billing_portal"
-                  class="btn"
-                >
-                  Manage billing
-                </button>
+                <span :if={Licenses.billable?(@site)} class="license-plans">
+                  <button
+                    :if={@license_line?}
+                    type="button"
+                    phx-click="cancel_license"
+                    data-confirm="Cancel the license? It lasts until the paid period ends. Your modules stay."
+                    class="btn"
+                  >
+                    Cancel license
+                  </button>
+                  <button
+                    :if={Licenses.paid?(@site) or @billed?}
+                    type="button"
+                    phx-click="billing_portal"
+                    class="btn"
+                  >
+                    Manage billing
+                  </button>
+                </span>
 
                 <span :if={not Licenses.paid?(@site)} class="license-plans">
                   <button

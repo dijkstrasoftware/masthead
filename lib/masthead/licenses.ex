@@ -12,7 +12,7 @@ defmodule Masthead.Licenses do
   """
   import Ecto.Query
 
-  alias Masthead.{Payments, Realtime, Repo}
+  alias Masthead.{Modules, Payments, Realtime, Repo}
   alias Masthead.Licenses.Event
   alias Masthead.Sites.Site
 
@@ -30,8 +30,6 @@ defmodule Masthead.Licenses do
       label: "year"
     }
   }
-
-  @product_name "Masthead site license"
 
   @doc "True while the site has an active subscription that has not run out."
   def paid?(%Site{license_status: status, license_expires_at: %DateTime{} = at})
@@ -105,19 +103,18 @@ defmodule Masthead.Licenses do
     end
   end
 
-  @doc "Starts a checkout for `plan`, returning the provider's hosted URL."
-  def checkout_url(%Site{} = site, plan, return_url) when is_map_key(@plans, plan) do
-    Payments.checkout_url(%{
-      site_id: site.id,
-      plan: plan,
-      interval: @plans[plan].interval,
-      amount: amount(plan),
-      currency: currency(),
-      product_name: @product_name,
-      customer_id: site.payment_customer_id,
-      return_url: return_url
-    })
+  @doc """
+  The plans this site can take the license on. A site that already pays for
+  something gets only the plan it is billed by: one subscription, one period.
+  """
+  def plans_for(%Site{} = site) do
+    current = Masthead.Billing.current_plan(site)
+    Enum.filter(plans(), fn {name, _plan} -> current in [nil, name] end)
   end
+
+  @doc "Buys the license on `plan`, returning where to send the browser."
+  def checkout_url(%Site{} = site, plan, return_url) when is_map_key(@plans, plan),
+    do: Masthead.Billing.buy(site, "license", plan, return_url)
 
   @doc "Opens the provider's hosted billing portal to cancel or update a card."
   def portal_url(%Site{} = site, return_url) do
@@ -137,33 +134,82 @@ defmodule Masthead.Licenses do
   end
 
   @doc """
-  Writes a normalised subscription event onto its site. Every field is an
-  absolute overwrite of derived state and `license_expires_at` self-expires,
-  so a replayed or out-of-order delivery heals itself — which is why there is
-  no processed-events table.
+  Writes a normalised subscription event onto its site: the license here, the
+  modules through `Masthead.Modules.sync/2`. Every field is an absolute overwrite
+  of derived state and the end dates expire by themselves, so a replayed or
+  out-of-order delivery heals itself — which is why there is no processed-events
+  table.
   """
   def apply_event(%{site_id: site_id} = event) do
     case Repo.get(Site, site_id) do
       nil -> {:error, "webhook for unknown site #{site_id}"}
-      site -> write(site, event)
+      site -> write_all(site, event)
+    end
+  end
+
+  defp write_all(site, event) do
+    with {:ok, new} <- write(site, event) do
+      Modules.sync(new, event)
+      {:ok, new}
     end
   end
 
   defp write(site, event) do
-    changes = [
-      license_status: status_for(event),
-      license_expires_at: event.expires_at,
-      license_plan: event.plan || site.license_plan,
-      payment_customer_id: event.customer_id,
-      payment_subscription_id: event.subscription_id
-    ]
-
-    save(site, changes, fn old, new ->
+    save(site, changes(site, event), fn old, new ->
       if kind = webhook_kind(old, new) do
         amount = if is_map_key(@plans, new.license_plan), do: amount(new.license_plan)
         %{kind: kind, source: "stripe", amount_cents: amount}
       end
     end)
+  end
+
+  defp changes(%{license_subscription_id: current} = site, %{subscription_id: id} = event) do
+    cond do
+      not license_line?(event) and current != nil and current == id ->
+        detached(site, event)
+
+      not license_line?(event) ->
+        [payment_customer_id: event.customer_id]
+
+      # The end of an old subscription says nothing about a newer one.
+      event.type == :canceled and current != nil and current != id ->
+        []
+
+      true ->
+        license_changes(site, event)
+    end
+  end
+
+  defp license_changes(site, event) do
+    [
+      license_status: status_for(event),
+      license_expires_at: event.expires_at,
+      license_plan: event.plan || site.license_plan,
+      license_subscription_id: if(event.type == :active, do: event.subscription_id),
+      payment_customer_id: event.customer_id,
+      payment_subscription_id: event.subscription_id
+    ]
+  end
+
+  # The license's line is gone from a subscription that goes on for the modules:
+  # it was cancelled, and lasts until the period that was paid for ends.
+  defp detached(site, event) do
+    status = if site.license_status == "past_due", do: "canceled", else: "canceling"
+
+    [
+      license_status: status,
+      license_subscription_id: nil,
+      payment_customer_id: event.customer_id
+    ]
+  end
+
+  # Whatever isn't a module is the license: subscriptions from before modules
+  # have a product with a random id, or no lines at all in the event.
+  defp license_line?(event) do
+    case event[:items] || [] do
+      [] -> true
+      items -> Enum.any?(items, &(Modules.key_for_product(&1.product) == :error))
+    end
   end
 
   # Updates the site and, when its license state actually moved, appends the
@@ -235,10 +281,11 @@ defmodule Masthead.Licenses do
 
   defp announce(result), do: result
 
-  defp status_for(%{type: :canceled}), do: "canceled"
-  defp status_for(%{status: "past_due"}), do: "past_due"
-  defp status_for(%{cancels_at_period_end: true}), do: "canceling"
-  defp status_for(%{type: :active}), do: "active"
+  @doc "The status a subscription event gives each of its lines."
+  def status_for(%{type: :canceled}), do: "canceled"
+  def status_for(%{status: "past_due"}), do: "past_due"
+  def status_for(%{cancels_at_period_end: true}), do: "canceling"
+  def status_for(%{type: :active}), do: "active"
 
   @doc """
   Extends a site's license by `months` without a provider subscription.

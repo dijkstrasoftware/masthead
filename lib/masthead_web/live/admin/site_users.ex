@@ -17,7 +17,7 @@ defmodule MastheadWeb.AdminLive.SiteUsers do
        action_count: Actions.count_pending(site),
        modal_open?: false,
        upgrade_modal?: false,
-       plans: Licenses.plans(),
+       plans: Licenses.plans_for(socket.assigns.site),
        sort: nil,
        email: ""
      )}

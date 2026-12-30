@@ -10,6 +10,19 @@ defmodule MastheadWeb.AdminLive.Components do
   alias Masthead.Actions
   alias Phoenix.LiveView.JS
 
+  attr :navigate, :string, required: true
+  slot :inner_block, required: true
+
+  @doc "A link back to the list a page belongs to."
+  def back_link(assigns) do
+    ~H"""
+    <.link navigate={@navigate} class="back-link">
+      <MastheadWeb.CoreComponents.icon name="hero-arrow-left" class="size-4" />
+      <span>{render_slot(@inner_block)}</span>
+    </.link>
+    """
+  end
+
   attr :title, :string, default: nil
   attr :site, :map, default: nil
   attr :current_user, :map, default: nil
@@ -18,7 +31,7 @@ defmodule MastheadWeb.AdminLive.Components do
   attr :active, :atom,
     default: nil,
     doc:
-      ":overview | :stats | :posts | :pages | :uploads | :theme | :users | :settings | :checklist | :sites | :marketplace | :themes | :account | :admin | :growth"
+      ":overview | :stats | :posts | :pages | :uploads | :theme | :users | :settings | :checklist | :modules | :forms | :products | :sites | :marketplace | :themes | :account | :admin | :growth"
 
   attr :action_count, :integer,
     default: nil,
@@ -114,19 +127,36 @@ defmodule MastheadWeb.AdminLive.Components do
             <.nav_link href={~p"/#{@site.slug}/uploads"} label="Uploads" active={@active == :uploads}>
               <.icon_image />
             </.nav_link>
-            <.nav_link href={~p"/#{@site.slug}/theme"} label="Theme" active={@active == :theme}>
-              <.icon_palette />
-            </.nav_link>
-            <.nav_link href={~p"/#{@site.slug}/users"} label="Users" active={@active == :users}>
-              <.icon_users />
-            </.nav_link>
-            <.nav_link
-              href={~p"/#{@site.slug}/settings"}
-              label="Settings"
-              active={@active == :settings}
-            >
-              <.icon_cog />
-            </.nav_link>
+            <.live_component
+              module={MastheadWeb.AdminLive.ModuleNav}
+              id="module-nav"
+              site={@site}
+              active={@active}
+            />
+
+            <.nav_group label="Manage" open={@active in [:theme, :users, :modules, :settings]}>
+              <.nav_link href={~p"/#{@site.slug}/theme"} label="Theme" active={@active == :theme}>
+                <.icon_palette />
+              </.nav_link>
+              <.nav_link href={~p"/#{@site.slug}/users"} label="Users" active={@active == :users}>
+                <.icon_users />
+              </.nav_link>
+              <.nav_link
+                :if={Masthead.Modules.enabled?()}
+                href={~p"/#{@site.slug}/modules"}
+                label="Modules"
+                active={@active == :modules}
+              >
+                <MastheadWeb.CoreComponents.icon name="hero-puzzle-piece" class="icon" />
+              </.nav_link>
+              <.nav_link
+                href={~p"/#{@site.slug}/settings"}
+                label="Settings"
+                active={@active == :settings}
+              >
+                <.icon_cog />
+              </.nav_link>
+            </.nav_group>
 
             <div class="sidebar-divider"></div>
 
@@ -368,6 +398,30 @@ defmodule MastheadWeb.AdminLive.Components do
         Dismiss
       </button>
     </div>
+    """
+  end
+
+  attr :label, :string, required: true
+  attr :open, :boolean, required: true, doc: "whether it starts open, for the page inside it"
+  slot :inner_block, required: true
+
+  # After that, whether it is open is up to the person: an update of the page
+  # leaves it as it is.
+  defp nav_group(assigns) do
+    ~H"""
+    <details
+      id="nav-manage"
+      class="nav-group"
+      open={@open}
+      phx-mounted={JS.ignore_attributes(["open"])}
+    >
+      <summary class="nav-item">
+        <MastheadWeb.CoreComponents.icon name="hero-adjustments-horizontal" class="icon" />
+        <span>{@label}</span>
+        <MastheadWeb.CoreComponents.icon name="hero-chevron-down" class="icon nav-group-arrow" />
+      </summary>
+      <div class="nav-group-items">{render_slot(@inner_block)}</div>
+    </details>
     """
   end
 
@@ -1015,8 +1069,14 @@ defmodule MastheadWeb.AdminLive.Components do
           phx-click="open"
           phx-target={"#" <> @entity <> "-file-picker"}
         >
-          <.icon_image /> Insert
+          <.icon_image /> Insert image
         </button>
+        <.live_component
+          module={MastheadWeb.AdminLive.FormPicker}
+          id={@entity <> "-form-picker"}
+          site={@site}
+          editor_id={@entity <> "-body-editor-" <> @format}
+        />
         <button
           :if={@format == "html"}
           type="button"

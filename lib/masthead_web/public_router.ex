@@ -25,6 +25,10 @@ defmodule MastheadWeb.PublicRouter do
     get "/search", PublicController, :search
     get "/_masthead/no-track", PublicController, :no_track
     get "/posts/:slug", PublicController, :show_post
+    get "/products", PublicModuleController, :products
+    get "/products/:slug", PublicModuleController, :product
+    get "/forms/:slug", PublicModuleController, :form
+    post "/forms/:slug", PublicModuleController, :submit
     get "/:slug", PublicController, :show_page
   end
 end

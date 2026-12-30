@@ -9,6 +9,7 @@ defmodule Masthead.CLI.Instructions do
   """
 
   alias Masthead.CLI.Tools
+  alias Masthead.Modules
   alias Masthead.Themes
   alias Masthead.Themes.Loader
 
@@ -146,6 +147,24 @@ defmodule Masthead.CLI.Instructions do
   read.
   """
 
+  @module_guide """
+  ## Modules
+
+  A site can have modules, each on or off: `list_modules` says which. Only a person can add
+  or cancel one, in the admin under Modules; some cost money, so ask rather than assume.
+
+  - **forms**: `create_form`, then put its embed, such as `[form:contact]`, in a page's or
+    post's `body`. Each form also has a page of its own at `/forms/<slug>`, to link to from a
+    theme page. What visitors send stays with the people of the site.
+  - **products**: `create_product`, published to be seen. They are listed at `/products`,
+    each has a page at `/products/<slug>`, and `[products]` or `[products:<category>]` shows
+    them in a body. `update_catalogue` sets the title, currency and the form its Order button
+    opens. There is no online payment. Never make up prices.
+
+  Embeds work in Markdown and `html` bodies, not in `page_options`. A theme can restyle what
+  they show through its classes, which start with `mh-`.
+  """
+
   @doc "The instructions for `site`, as Markdown."
   def text(site, user) do
     """
@@ -163,8 +182,11 @@ defmodule Masthead.CLI.Instructions do
     #{theme_summary(site)}
 
     #{@guide}
+    #{module_guide()}
     """
   end
+
+  defp module_guide, do: if(Modules.enabled?(), do: @module_guide, else: "")
 
   defp theme_summary(site) do
     case Loader.manifest_page_template_names(Themes.manifest_for_site(site)) do

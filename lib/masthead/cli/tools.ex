@@ -16,6 +16,7 @@ defmodule Masthead.CLI.Tools do
   """
 
   alias Masthead.{Content, CustomDomains, Growth, Licenses, Repo, Sites, Themes, Uploads}
+  alias Masthead.CLI.ModuleTools
   alias Masthead.Themes.{Loader, Manifest, OptionValues, Theme}
 
   @string %{type: "string"}
@@ -141,14 +142,13 @@ defmodule Masthead.CLI.Tools do
     {:write, "remove_domain", "Takes the custom domain off the site.", %{}, []}
   ]
 
-  @kinds Map.new(@tools, fn {kind, name, _, _, _} -> {name, kind} end)
-  @inputs Map.new(@tools, fn {_, name, _, properties, required} ->
-            {name, {Enum.map(Map.keys(properties), &to_string/1), required}}
-          end)
+  # Those of modules come and go with the `modules` feature.
+  defp tools, do: @tools ++ ModuleTools.tools()
+  defp tool(name), do: Enum.find(tools(), &(elem(&1, 1) == name))
 
   @doc "Every tool with its input as JSON Schema."
   def definitions do
-    for {kind, name, description, properties, required} <- @tools do
+    for {kind, name, description, properties, required} <- tools() do
       %{
         name: name,
         kind: kind,
@@ -170,7 +170,7 @@ defmodule Masthead.CLI.Tools do
   def call(site, user, name, input) when is_map(input) do
     with :ok <- check_input(name, input),
          {:ok, answer} <- run(name, site, user, input) do
-      if @kinds[name] == :write, do: Growth.touch(user.id)
+      if elem(tool(name), 0) == :write, do: Growth.touch(user.id)
       {:ok, answer}
     else
       {:error, %Ecto.Changeset{} = changeset} -> {:error, changeset_error(changeset)}
@@ -181,8 +181,9 @@ defmodule Masthead.CLI.Tools do
 
   # A misspelled key would otherwise be dropped without a word.
   defp check_input(name, input) do
-    case @inputs do
-      %{^name => {known, required}} ->
+    case tool(name) do
+      {_kind, _name, _description, properties, required} ->
+        known = Enum.map(Map.keys(properties), &to_string/1)
         missing = for key <- required, is_nil(input[key]), do: "#{key} is required"
 
         unknown =
@@ -191,7 +192,7 @@ defmodule Masthead.CLI.Tools do
 
         if missing ++ unknown == [], do: :ok, else: {:error, missing ++ unknown}
 
-      _ ->
+      nil ->
         {:error, "There is no tool #{name}: masthead tools lists them."}
     end
   end
@@ -430,6 +431,8 @@ defmodule Masthead.CLI.Tools do
     with {:ok, site} <- CustomDomains.clear_domain(site), do: {:ok, domain_view(site)}
   end
 
+  defp run(name, site, _user, input), do: ModuleTools.run(name, site, input)
+
   # ---- shared with the theme endpoint ----
 
   @doc """
@@ -494,6 +497,7 @@ defmodule Masthead.CLI.Tools do
   @doc "A changeset's errors as lines of `field: message`."
   def changeset_error(%Ecto.Changeset{} = changeset) do
     changeset
+    |> without_replaced()
     |> Ecto.Changeset.traverse_errors(fn {message, opts} ->
       Enum.reduce(opts, message, fn {key, value}, acc ->
         String.replace(acc, "%{#{key}}", fn _ ->
@@ -501,11 +505,32 @@ defmodule Masthead.CLI.Tools do
         end)
       end)
     end)
-    |> Enum.flat_map(fn {field, messages} ->
-      Enum.map(List.wrap(messages), &"#{field}: #{&1}")
-    end)
+    |> Enum.flat_map(&error_lines/1)
     |> Enum.join("\n")
   end
+
+  # A list that is replaced has its old items in the changeset too, which would
+  # throw off the numbers of the new ones.
+  defp without_replaced(changeset),
+    do: %{changeset | changes: Map.new(changeset.changes, &current_items/1)}
+
+  defp current_items({key, [%Ecto.Changeset{} | _] = items}),
+    do: {key, Enum.reject(items, &(&1.action in [:replace, :delete]))}
+
+  defp current_items(change), do: change
+
+  # What is wrong inside a list, such as a form's fields, comes as a map per item.
+  defp error_lines({field, problems}) do
+    problems
+    |> List.wrap()
+    |> Enum.with_index(1)
+    |> Enum.flat_map(fn {problem, number} -> error_line(field, number, problem) end)
+  end
+
+  defp error_line(field, number, %{} = problems),
+    do: problems |> Enum.flat_map(&error_lines/1) |> Enum.map(&"#{field} #{number}: #{&1}")
+
+  defp error_line(field, _number, message), do: ["#{field}: #{message}"]
 
   defp to_string_safe(value) when is_binary(value) or is_number(value) or is_atom(value),
     do: to_string(value)

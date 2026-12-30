@@ -31,6 +31,8 @@ defmodule Masthead.Sites.Site do
     field :license_plan, :string
     field :license_status, :string
     field :license_expires_at, :utc_datetime
+    # The subscription the license is a line on; nil when it isn't billed.
+    field :license_subscription_id, :string
     field :payment_customer_id, :string
     field :payment_subscription_id, :string
     field :storage_limit_bytes, :integer

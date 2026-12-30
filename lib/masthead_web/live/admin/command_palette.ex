@@ -21,7 +21,8 @@ defmodule MastheadWeb.AdminLive.CommandPalette do
   """
   use MastheadWeb, :live_component
 
-  alias Masthead.Search
+  alias Masthead.{Modules, Search}
+  alias MastheadWeb.AdminLive.ModuleNav
 
   @impl true
   def mount(socket) do
@@ -117,17 +118,31 @@ defmodule MastheadWeb.AdminLive.CommandPalette do
   # and not only a way to find content. "View site" is left out: it is an
   # external link, which `.link navigate` cannot do.
   defp destinations(site),
-    do: [
-      {"Overview", ~p"/#{site.slug}"},
-      {"Checklist", ~p"/#{site.slug}/checklist"},
-      {"Posts", ~p"/#{site.slug}/posts"},
-      {"Pages", ~p"/#{site.slug}/pages"},
-      {"Uploads", ~p"/#{site.slug}/uploads"},
-      {"Theme", ~p"/#{site.slug}/theme"},
-      {"Users", ~p"/#{site.slug}/users"},
-      {"Settings", ~p"/#{site.slug}/settings"},
-      {"All sites", ~p"/sites"}
-    ]
+    do:
+      module_destinations(site) ++
+        [
+          {"Overview", ~p"/#{site.slug}"},
+          {"Checklist", ~p"/#{site.slug}/checklist"},
+          {"Posts", ~p"/#{site.slug}/posts"},
+          {"Pages", ~p"/#{site.slug}/pages"},
+          {"Uploads", ~p"/#{site.slug}/uploads"},
+          {"Theme", ~p"/#{site.slug}/theme"},
+          {"Users", ~p"/#{site.slug}/users"},
+          {"Settings", ~p"/#{site.slug}/settings"},
+          {"All sites", ~p"/sites"}
+        ]
+
+  defp module_destinations(site) do
+    if Modules.enabled?(),
+      do: [{"Modules", ~p"/#{site.slug}/modules"} | module_pages(site)],
+      else: []
+  end
+
+  defp module_pages(site) do
+    for %{key: key, name: name} <- Modules.list_on(site), path = ModuleNav.page_path(site, key) do
+      {name, path}
+    end
+  end
 
   @doc false
   def command_labels(site), do: Enum.map(actions(site) ++ destinations(site), &elem(&1, 0))

@@ -1,0 +1,267 @@
+defmodule Masthead.CLI.ModuleTools do
+  @moduledoc """
+  The CLI's tools for modules, offered while the `modules` feature is on. Same shape
+  as `Masthead.CLI.Tools`, which runs them.
+
+  Not here on purpose: buying and cancelling, and what visitors sent with a form.
+  Those stay with a person in the admin.
+  """
+  alias Masthead.{Forms, Modules, Products, Uploads}
+  alias Masthead.Forms.Field
+
+  @string %{type: "string"}
+  @boolean %{type: "boolean"}
+  @ref %{type: ["string", "integer"], description: "Its slug, or its id."}
+
+  @form %{
+    name: @string,
+    slug: %{type: "string", description: "The address, /forms/<slug>. From the name by default."},
+    intro: @string,
+    button_label: @string,
+    success_message: %{type: "string", description: "Shown after sending."},
+    notify: %{type: "boolean", description: "Email each message to the members; true by default."},
+    fields: %{
+      type: "array",
+      description: "All of its fields, in order.",
+      items: %{
+        type: "object",
+        properties: %{
+          label: @string,
+          type: %{type: "string", enum: Field.types()},
+          required: @boolean,
+          options: %{type: "string", description: "For a select: one choice per line."}
+        },
+        required: ["label"]
+      }
+    }
+  }
+
+  @product %{
+    name: @string,
+    slug: %{
+      type: "string",
+      description: "The address, /products/<slug>. From the name by default."
+    },
+    summary: %{type: "string", description: "One sentence, for the list."},
+    description: %{type: "string", description: "Markdown."},
+    price: %{type: ["string", "null"], description: "Such as 12.50; null for no price."},
+    category: @string,
+    image_ids: %{
+      type: "array",
+      items: %{type: "integer"},
+      description: "Uploads by id; the first is shown in the list."
+    },
+    available: %{type: "boolean", description: "false shows it as sold out."},
+    published: %{type: "boolean", description: "Drafts (false, the default) aren't public."},
+    position: %{type: "integer", description: "Lower comes first."}
+  }
+
+  @catalogue %{
+    title: %{type: "string", description: "The heading of /products, and its name in the menu."},
+    currency: %{type: "string", enum: Products.currencies()},
+    show_in_nav: %{type: "boolean", description: "Whether /products is in the site's menu."},
+    order_form: %{
+      type: ["string", "null"],
+      description: "Slug of the form the Order button opens; null for no button."
+    }
+  }
+
+  @tools [
+    {:read, "list_modules",
+     "Modules, such as forms and products: what they do and cost, and which are on. A person adds them in the admin.",
+     %{}, []},
+    {:read, "list_forms", "The site's forms with their fields and embed codes.", %{}, []},
+    {:write, "create_form", "Makes a form. Needs the module forms.", @form, ["name", "fields"]},
+    {:write, "update_form", "Changes a form. Only what is given changes; fields as a whole.",
+     Map.put(@form, :form, @ref), ["form"]},
+    {:write, "delete_form", "Deletes a form. One with messages only a person can delete.",
+     %{form: @ref}, ["form"]},
+    {:read, "get_catalogue", "How the products are shown: title, currency, menu, order button.",
+     %{}, []},
+    {:write, "update_catalogue",
+     "Changes how the products are shown. Only what is given changes.", @catalogue, []},
+    {:read, "list_products", "The site's products, drafts too.", %{}, []},
+    {:write, "create_product", "Makes a product. Needs the module products.", @product, ["name"]},
+    {:write, "update_product", "Changes a product. Only what is given changes.",
+     Map.put(@product, :product, @ref), ["product"]},
+    {:write, "delete_product", "Deletes a product for good.", %{product: @ref}, ["product"]}
+  ]
+
+  def tools, do: if(Modules.enabled?(), do: @tools, else: [])
+
+  def run("list_modules", site, _input) do
+    on = for module <- Modules.list_on(site), do: module.key
+    {:ok, Enum.map(Modules.catalogue(), &module_view(&1, on))}
+  end
+
+  def run("list_forms", site, _input) do
+    with :ok <- check_on(site, "forms"),
+         do: {:ok, site.id |> Forms.list_forms() |> Enum.map(&form_view/1)}
+  end
+
+  def run("create_form", site, input) do
+    with :ok <- check_on(site, "forms"),
+         {:ok, form} <- Forms.create_form(site, input),
+         do: {:ok, form_view(form)}
+  end
+
+  def run("update_form", site, %{"form" => ref} = input) do
+    with :ok <- check_on(site, "forms"),
+         {:ok, form} <- find(Forms.list_forms(site.id), ref, "form"),
+         {:ok, form} <- Forms.update_form(form, input),
+         do: {:ok, form_view(form)}
+  end
+
+  def run("delete_form", site, %{"form" => ref}) do
+    with :ok <- check_on(site, "forms"),
+         {:ok, form} <- find(Forms.list_forms(site.id), ref, "form"),
+         :ok <- check_empty(form),
+         {:ok, _form} <- Forms.delete_form(form),
+         do: {:ok, %{deleted: form.slug}}
+  end
+
+  def run("get_catalogue", site, _input) do
+    with :ok <- check_on(site, "products"), do: {:ok, Products.settings(site)}
+  end
+
+  def run("update_catalogue", site, input) do
+    with :ok <- check_on(site, "products"),
+         :ok <- check_title(input),
+         :ok <- check_currency(input),
+         :ok <- check_menu(input),
+         :ok <- check_order_form(site, input),
+         {:ok, _row} <- Products.update_settings(site, input),
+         do: {:ok, Products.settings(site)}
+  end
+
+  def run("list_products", site, _input) do
+    with :ok <- check_on(site, "products"),
+         do: {:ok, site.id |> Products.list_products() |> Enum.map(&product_view/1)}
+  end
+
+  def run("create_product", site, input) do
+    with :ok <- check_on(site, "products"),
+         :ok <- check_images(site, input),
+         {:ok, product} <- Products.create_product(site, input),
+         do: {:ok, product_view(product)}
+  end
+
+  def run("update_product", site, %{"product" => ref} = input) do
+    with :ok <- check_on(site, "products"),
+         :ok <- check_images(site, input),
+         {:ok, product} <- find(Products.list_products(site.id), ref, "product"),
+         {:ok, product} <- Products.update_product(product, input),
+         do: {:ok, product_view(product)}
+  end
+
+  def run("delete_product", site, %{"product" => ref}) do
+    with :ok <- check_on(site, "products"),
+         {:ok, product} <- find(Products.list_products(site.id), ref, "product"),
+         {:ok, _product} <- Products.delete_product(product),
+         do: {:ok, %{deleted: product.slug}}
+  end
+
+  defp check_on(site, key) do
+    if Modules.on?(site, key),
+      do: :ok,
+      else:
+        {:error,
+         "The module #{key} is off for this site. A person can add it in the admin, under Modules."}
+  end
+
+  defp check_empty(%{message_count: 0}), do: :ok
+
+  defp check_empty(form),
+    do:
+      {:error,
+       "#{form.slug} has #{form.message_count} messages. A person can delete it in the admin."}
+
+  defp check_title(%{"title" => title}) when not is_binary(title),
+    do: {:error, "title: must be a string"}
+
+  defp check_title(_input), do: :ok
+
+  defp check_currency(%{"currency" => currency}) do
+    if currency in Products.currencies(),
+      do: :ok,
+      else: {:error, "currency: must be one of #{Enum.join(Products.currencies(), ", ")}"}
+  end
+
+  defp check_currency(_input), do: :ok
+
+  defp check_menu(%{"show_in_nav" => show?}) when not is_boolean(show?),
+    do: {:error, "show_in_nav: must be true or false"}
+
+  defp check_menu(_input), do: :ok
+
+  defp check_order_form(site, %{"order_form" => slug}) when slug != nil do
+    with :ok <- check_on(site, "forms"),
+         {:ok, _form} <- find(Forms.list_forms(site.id), slug, "order_form"),
+         do: :ok
+  end
+
+  defp check_order_form(_site, _input), do: :ok
+
+  defp find(records, ref, what) do
+    case Enum.find(records, &(&1.slug == ref or to_string(&1.id) == to_string(ref))) do
+      nil ->
+        {:error,
+         "#{what}: there is no #{ref}. There are: #{Enum.map_join(records, ", ", & &1.slug)}"}
+
+      record ->
+        {:ok, record}
+    end
+  end
+
+  defp check_images(site, %{"image_ids" => ids}) when is_list(ids) do
+    case Enum.reject(ids, &image?(site, &1)) do
+      [] -> :ok
+      wrong -> {:error, "image_ids: no such images: #{inspect(wrong)}"}
+    end
+  end
+
+  defp check_images(_site, _input), do: :ok
+
+  defp image?(site, id) when is_integer(id) and id in 1..9_223_372_036_854_775_807//1,
+    do: Uploads.image?(Uploads.get_upload(site.id, id))
+
+  defp image?(_site, _id), do: false
+
+  defp module_view(module, on) do
+    %{
+      module: module.key,
+      name: module.name,
+      description: module.description,
+      on: module.key in on,
+      available: module.available,
+      cents_per_month: Modules.amount(module.key, "monthly")
+    }
+  end
+
+  defp form_view(form) do
+    %{
+      id: form.id,
+      name: form.name,
+      slug: form.slug,
+      path: "/forms/" <> form.slug,
+      embed: "[form:#{form.slug}]",
+      intro: form.intro,
+      button_label: form.button_label,
+      success_message: form.success_message,
+      notify: form.notify,
+      fields: Enum.map(form.fields, &Map.take(&1, [:label, :type, :required, :options]))
+    }
+  end
+
+  defp product_view(product) do
+    product
+    |> Map.take(
+      [:id, :name, :slug, :summary, :description, :category, :image_ids] ++
+        [:available, :published, :position]
+    )
+    |> Map.merge(%{
+      price: if(product.price_cents, do: Products.Product.price_text(product)),
+      path: "/products/" <> product.slug
+    })
+  end
+end

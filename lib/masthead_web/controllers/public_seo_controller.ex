@@ -5,7 +5,7 @@ defmodule MastheadWeb.PublicSeoController do
   """
   use MastheadWeb, :controller
 
-  alias Masthead.Content
+  alias Masthead.{Content, Modules, Products}
 
   @sitemap_open ~s(<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n)
 
@@ -24,7 +24,7 @@ defmodule MastheadWeb.PublicSeoController do
     entries =
       [{"/", newest_update(posts)}] ++
         Enum.map(listed_pages(site), &page_entry/1) ++
-        Enum.map(posts, &post_entry/1)
+        Enum.map(posts, &post_entry/1) ++ product_entries(site)
 
     send_text(conn, "application/xml", [
       @sitemap_open,
@@ -82,6 +82,11 @@ defmodule MastheadWeb.PublicSeoController do
   defp page_entry(page), do: {"/" <> page.slug, page.updated_at}
 
   defp post_entry(post), do: {"/posts/" <> post.slug, post.updated_at}
+
+  defp product_entries(site) do
+    products = if Modules.on?(site, "products"), do: Products.list_published(site.id), else: []
+    Enum.map(products, &{"/products/" <> &1.slug, &1.updated_at})
+  end
 
   defp sitemap_url({path, updated_at}, base) do
     [

@@ -94,4 +94,5 @@ config :phoenix_live_view,
   # Enable helpful, but potentially expensive runtime checks
   enable_expensive_runtime_checks: true
 
-config :masthead, :payments, Masthead.Payments.Stub
+# Checkout and billing are pages of the app itself; no money moves.
+config :masthead, :payments, Masthead.Payments.Local

@@ -5,6 +5,7 @@ defmodule MastheadWeb.PublicController do
   alias Masthead.Sites
   alias Masthead.Themes.StructuredData
   alias Masthead.Themes.Renderer
+  alias MastheadWeb.ModuleContent
 
   plug :require_site
   plug MastheadWeb.ViewTracker when action in [:index, :show_post, :show_page]
@@ -62,7 +63,7 @@ defmodule MastheadWeb.PublicController do
                 posts: posts,
                 structured_data: structured_data(conn, :article, post)
               },
-              body_assigns(post)
+              body_assigns(post, site)
             )
           )
 
@@ -150,7 +151,7 @@ defmodule MastheadWeb.PublicController do
             posts: posts,
             structured_data: structured_data
           },
-          body_assigns(page)
+          body_assigns(page, site)
         )
       )
 
@@ -161,16 +162,23 @@ defmodule MastheadWeb.PublicController do
   # rendered in-context (tokens, logic) and emitted unsanitized. "markdown"
   # is converted to sanitized HTML up front. (Theme pages are handled in their
   # own clause; they have no body.)
-  defp body_assigns(%{format: "html"} = content), do: %{liquid_body: content.body || ""}
-  defp body_assigns(content), do: %{body_html: Content.render_body(content.body, content.format)}
+  # Module embeds (`[form:contact]`) are filled in here, for both.
+  defp body_assigns(%{format: "html"} = content, site),
+    do: %{liquid_body: ModuleContent.embed(content.body || "", site, :liquid)}
+
+  defp body_assigns(content, site) do
+    html = Content.render_body(content.body, content.format)
+    %{body_html: ModuleContent.embed(html, site, :html)}
+  end
 
   # The nav excludes: the site's designated homepage (already reachable
   # via the brand link at `/`), and any page explicitly hidden from the
   # nav via its `show_in_nav` flag.
-  defp nav_pages(site, pages) do
-    Enum.reject(pages, fn p ->
-      p.id == site.homepage_page_id or p.show_in_nav == false
-    end)
+  @doc "The pages in the site's menu, out of its published `pages`."
+  def nav_pages(site, pages) do
+    pages
+    |> Enum.reject(&(&1.id == site.homepage_page_id or &1.show_in_nav == false))
+    |> ModuleContent.with_nav(site, pages)
   end
 
   defp require_site(conn, _opts) do
