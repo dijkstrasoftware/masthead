@@ -2248,7 +2248,7 @@ a.row-title:focus-visible::after { outline: 2px solid var(--accent); outline-off
   padding: 0;
   margin: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13.5rem), 1fr));
   gap: 1.1rem;
 }
 .theme-picker legend {
