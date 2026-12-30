@@ -98,6 +98,7 @@ defmodule MastheadWeb.AdminLive.SiteImport do
     ~H"""
     <.shell
       title="Import site"
+      width={:narrow}
       parents={[{"Settings", ~p"/#{@site.slug}/settings"}]}
       site={@site}
       current_user={@current_user}
@@ -107,7 +108,6 @@ defmodule MastheadWeb.AdminLive.SiteImport do
       active={:settings}
     >
       <div class="wizard">
-        <h2 class="wizard-heading">Import a site</h2>
         <p class="wizard-intro muted">
           Upload a site export as a <code>.zip</code>. Posts, pages, and images
           are imported; your theme is left untouched. Hugo sites and Masthead theme

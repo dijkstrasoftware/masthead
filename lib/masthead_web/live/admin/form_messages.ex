@@ -27,41 +27,37 @@ defmodule MastheadWeb.AdminLive.FormMessages do
   end
 
   attr :message, :map, required: true
-  attr :form, :map, required: true
-  attr :site, :map, required: true
+  attr :path, :string, required: true
 
-  defp row(assigns) do
+  defp message_row(assigns) do
     assigns = assign(assigns, :summary, Forms.summary(assigns.message))
 
     ~H"""
-    <tr
+    <.row
       id={"message-#{@message.id}"}
-      class="row-link"
-      phx-click={JS.navigate(~p"/#{@site.slug}/forms/#{@form.id}/messages/#{@message.id}")}
+      title={@summary.from}
+      navigate={"#{@path}/#{@message.id}"}
+      class={is_nil(@message.read_at) && "row-unread"}
     >
-      <td>
-        <span class="row-title message-short">{@summary.from}</span>
-        <div :if={@summary.email} class="muted message-short">{@summary.email}</div>
-      </td>
-      <td data-label="Message"><span class="message-short">{@summary.preview}</span></td>
-      <td data-label="Received">
-        <.relative_time at={@message.inserted_at} />
+      <span :if={@summary.email}>{@summary.email}</span>
+      <span class="message-short">{@summary.preview}</span>
+      <:meta>
         <span :if={is_nil(@message.read_at)} class="pill pill-ok">New</span>
-      </td>
-      <td class="actions-cell">
-        <div class="row-actions">
-          <button
-            type="button"
-            class="btn btn-danger btn-sm"
-            phx-click="delete"
-            phx-value-id={@message.id}
-            data-confirm="Delete this message?"
-          >
-            Delete
-          </button>
-        </div>
-      </td>
-    </tr>
+        <.relative_time at={@message.inserted_at} />
+      </:meta>
+      <:menu>
+        <.link navigate={"#{@path}/#{@message.id}"}>Read</.link>
+        <button
+          type="button"
+          class="is-danger"
+          phx-click="delete"
+          phx-value-id={@message.id}
+          data-confirm="Delete this message?"
+        >
+          Delete
+        </button>
+      </:menu>
+    </.row>
     """
   end
 
@@ -69,7 +65,8 @@ defmodule MastheadWeb.AdminLive.FormMessages do
   def render(assigns) do
     ~H"""
     <.shell
-      title={"#{@form.name}: messages"}
+      title={@form.name}
+      lede="Messages visitors sent with this form."
       parents={[{"Forms", ~p"/#{@site.slug}/forms"}]}
       site={@site}
       current_user={@current_user}
@@ -101,19 +98,13 @@ defmodule MastheadWeb.AdminLive.FormMessages do
         </button>
       </:actions>
 
-      <table :if={@messages != []} class="table table-cards">
-        <thead>
-          <tr>
-            <th>From</th>
-            <th>Message</th>
-            <th>Received</th>
-            <th class="actions-cell"></th>
-          </tr>
-        </thead>
-        <tbody>
-          <.row :for={message <- @messages} message={message} form={@form} site={@site} />
-        </tbody>
-      </table>
+      <.rows :if={@messages != []}>
+        <.message_row
+          :for={message <- @messages}
+          message={message}
+          path={~p"/#{@site.slug}/forms/#{@form.id}/messages"}
+        />
+      </.rows>
 
       <div :if={@messages == []} class="empty-state">
         <h2>No messages yet</h2>

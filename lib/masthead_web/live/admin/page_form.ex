@@ -676,6 +676,7 @@ defmodule MastheadWeb.AdminLive.PageForm do
     ~H"""
     <.shell
       title={if @page, do: @page.title, else: @page_title}
+      width={:full}
       parents={[{"Pages", ~p"/#{@site.slug}/pages"}]}
       site={@site}
       current_user={@current_user}
@@ -1150,8 +1151,21 @@ defmodule MastheadWeb.AdminLive.PageForm do
       />
     </div>
 
-    <div class="wizard-footer">
+    <div class="save-bar editor-bar">
       <button type="button" phx-click="back" class="btn">&larr; Back</button>
+      <button :if={@editing} type="submit" form="content-form" class="btn btn-primary">
+        Save changes
+      </button>
+      <button
+        :if={not @editing}
+        type="submit"
+        form="content-form"
+        name="action"
+        value="draft"
+        class="btn btn-primary"
+      >
+        Save as draft
+      </button>
     </div>
     """
   end
@@ -1194,8 +1208,21 @@ defmodule MastheadWeb.AdminLive.PageForm do
       />
     </div>
 
-    <div class="wizard-footer">
+    <div class="save-bar editor-bar">
       <button type="button" phx-click="back" class="btn">&larr; Back</button>
+      <button :if={@editing} type="submit" form="content-form" class="btn btn-primary">
+        Save changes
+      </button>
+      <button
+        :if={not @editing}
+        type="submit"
+        form="content-form"
+        name="action"
+        value="draft"
+        class="btn btn-primary"
+      >
+        Save as draft
+      </button>
     </div>
     """
   end

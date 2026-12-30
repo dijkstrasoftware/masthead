@@ -203,7 +203,7 @@ defmodule MastheadWeb.ModulesTest do
 
     test "show their messages when their row is clicked", %{conn: conn, site: site, form: form} do
       {:ok, view, _html} = live(conn, ~p"/#{site.slug}/forms")
-      view |> element("tr#form-#{form.id}") |> render_click()
+      view |> element("#form-#{form.id} a.row-title") |> render_click()
       assert_redirect(view, "/#{site.slug}/forms/#{form.id}/messages")
     end
 
@@ -268,7 +268,7 @@ defmodule MastheadWeb.ModulesTest do
       assert html =~ "Ann &lt;script&gt;"
       # Seeing it in the list doesn't count as reading it.
       assert [%{read_at: nil, id: id}] = Forms.list_messages(form)
-      view |> element("tr#message-#{id}") |> render_click()
+      view |> element("#message-#{id} a.row-title") |> render_click()
       assert_redirect(view, "/#{site.slug}/forms/#{form.id}/messages/#{id}")
     end
 
@@ -468,7 +468,7 @@ defmodule MastheadWeb.ModulesTest do
 
     test "open from their row", %{conn: conn, site: site, cake: cake} do
       {:ok, view, _html} = live(conn, ~p"/#{site.slug}/products")
-      view |> element("tr#product-#{cake.id}") |> render_click()
+      view |> element("#product-#{cake.id} a.row-title") |> render_click()
       assert_redirect(view, "/#{site.slug}/products/#{cake.id}/edit")
     end
 

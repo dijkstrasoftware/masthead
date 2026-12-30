@@ -72,6 +72,7 @@ defmodule MastheadWeb.AdminLive.FormMessage do
     ~H"""
     <.shell
       title={@summary.from}
+      width={:narrow}
       parents={[
         {"Forms", ~p"/#{@site.slug}/forms"},
         {@form.name, ~p"/#{@site.slug}/forms/#{@form.id}/messages"}

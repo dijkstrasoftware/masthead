@@ -3,7 +3,17 @@ defmodule MastheadWeb.AdminLive.PostIndex do
   on_mount {MastheadWeb.AdminLive.Hooks, :load_site}
 
   import MastheadWeb.AdminLive.Components
-  alias Masthead.{Content, Realtime}
+  alias Masthead.{Content, Realtime, Sites}
+
+  @sorts [
+    {"Newest first", nil},
+    {"Oldest change first", {:updated_at, :asc}},
+    {"Last changed first", {:updated_at, :desc}},
+    {"Title, A to Z", {:title, :asc}},
+    {"Title, Z to A", {:title, :desc}},
+    {"Drafts first", {:published, :asc}},
+    {"Published first", {:published, :desc}}
+  ]
 
   @impl true
   def mount(_params, _session, socket) do
@@ -38,8 +48,8 @@ defmodule MastheadWeb.AdminLive.PostIndex do
      push_patch(socket, to: posts_path(socket, filter_param(socket.assigns.tag_filter), query))}
   end
 
-  def handle_event("sort_list", %{"field" => field}, socket) do
-    {:noreply, socket |> assign(:sort, toggle_sort(socket.assigns.sort, field)) |> reload_posts()}
+  def handle_event("sort_list", %{"sort" => index}, socket) do
+    {:noreply, socket |> assign(:sort, pick_sort(@sorts, index)) |> reload_posts()}
   end
 
   def handle_event("delete", %{"id" => id}, socket) do
@@ -112,11 +122,14 @@ defmodule MastheadWeb.AdminLive.PostIndex do
   defp format_label("html"), do: "HTML"
   defp format_label(other), do: other
 
+  defp sorts, do: @sorts
+
   @impl true
   def render(assigns) do
     ~H"""
     <.shell
       title="Posts"
+      lede="What appears on your blog. Drafts are only visible here."
       site={@site}
       current_user={@current_user}
       flash={@flash}
@@ -149,75 +162,52 @@ defmodule MastheadWeb.AdminLive.PostIndex do
         limit={list_limit()}
         truncated?={length(@posts) == list_limit()}
         total={@posts_total}
+        sort={@sort}
+        sorts={sorts()}
       />
 
-      <table :if={@posts != []} class="table table-cards">
-        <thead>
-          <tr>
-            <.sort_th scope={:posts} field={:title} sort={@sort}>Title</.sort_th>
-            <th>Tags</th>
-            <.sort_th scope={:posts} field={:format} sort={@sort}>Format</.sort_th>
-            <.sort_th scope={:posts} field={:published} sort={@sort}>Status</.sort_th>
-            <.sort_th scope={:posts} field={:updated_at} sort={@sort}>Updated</.sort_th>
-            <th class="actions-cell"></th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            :for={p <- @posts}
-            class="row-link"
-            phx-click={JS.navigate(~p"/#{@site.slug}/posts/#{p.id}/edit")}
+      <.rows :if={@posts != []}>
+        <.row
+          :for={p <- @posts}
+          id={"post-#{p.id}"}
+          title={p.title}
+          navigate={~p"/#{@site.slug}/posts/#{p.id}/edit"}
+        >
+          <span>/posts/{p.slug}</span>
+          <span>{format_label(p.format)}</span>
+          <button
+            :for={t <- p.tags}
+            type="button"
+            class="tag-filter"
+            phx-click="switch_filter"
+            phx-value-scope="posts"
+            phx-value-filter={t.slug}
           >
-            <td>
-              <span class="row-title">{p.title}</span>
-              <div class="muted">/posts/{p.slug}</div>
-            </td>
-            <td data-label="Tags">
-              <div class="tag-cell">
-                <button
-                  :for={t <- p.tags}
-                  type="button"
-                  class="tag-filter"
-                  phx-click="switch_filter"
-                  phx-value-scope="posts"
-                  phx-value-filter={t.slug}
-                >
-                  {t.name}
-                </button>
-              </div>
-            </td>
-            <td data-label="Format">
-              <span class={"format-tag format-tag-" <> p.format}>{format_label(p.format)}</span>
-            </td>
-            <td data-label="Status">
-              <span class={"pill pill-" <> if(p.published, do: "live", else: "draft")}>
-                {if p.published, do: "Published", else: "Draft"}
-              </span>
-            </td>
-            <td data-label="Updated"><.relative_time at={p.updated_at} /></td>
-            <td class="actions-cell">
-              <div class="row-actions">
-                <button
-                  type="button"
-                  phx-click={JS.navigate(~p"/#{@site.slug}/posts/#{p.id}/edit")}
-                  class="btn btn-sm"
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  phx-click="delete"
-                  phx-value-id={p.id}
-                  data-confirm={"Delete post \"" <> p.title <> "\"?"}
-                  class="btn btn-danger btn-sm"
-                >
-                  Delete
-                </button>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+            {t.name}
+          </button>
+          <:meta>
+            <span class={"pill pill-" <> if(p.published, do: "live", else: "draft")}>
+              {if p.published, do: "Published", else: "Draft"}
+            </span>
+            <.relative_time at={p.updated_at} />
+          </:meta>
+          <:menu>
+            <.link navigate={~p"/#{@site.slug}/posts/#{p.id}/edit"}>Edit</.link>
+            <a :if={p.published} href={Sites.public_url(@site) <> "/posts/" <> p.slug} target="_blank">
+              View on the site
+            </a>
+            <button
+              type="button"
+              class="is-danger"
+              phx-click="delete"
+              phx-value-id={p.id}
+              data-confirm={"Delete post \"" <> p.title <> "\"?"}
+            >
+              Delete
+            </button>
+          </:menu>
+        </.row>
+      </.rows>
 
       <div
         :if={@posts == [] and not filtering?(@tag_filter, @search)}

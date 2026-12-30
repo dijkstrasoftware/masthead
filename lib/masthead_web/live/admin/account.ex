@@ -177,7 +177,14 @@ defmodule MastheadWeb.AdminLive.Account do
   @impl true
   def render(assigns) do
     ~H"""
-    <.shell title="Account" current_user={@current_user} flash={@flash} active={:account}>
+    <.shell
+      title="Account"
+      width={:narrow}
+      lede="How you appear, and how you sign in."
+      current_user={@current_user}
+      flash={@flash}
+      active={:account}
+    >
       <div class="wizard">
         <div class="form settings-form">
           <section class="settings-section">

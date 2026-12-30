@@ -242,6 +242,8 @@ defmodule MastheadWeb.AdminLive.SiteTheme do
     ~H"""
     <.shell
       title="Theme"
+      lede="How your public site looks."
+      width={:narrow}
       site={@site}
       current_user={@current_user}
       flash={@flash}
@@ -324,7 +326,7 @@ defmodule MastheadWeb.AdminLive.SiteTheme do
             </div>
           </div>
 
-          <div class="wizard-footer">
+          <div class="save-bar">
             <.link navigate={~p"/#{@site.slug}"} class="btn">Cancel</.link>
             <button type="submit" class="btn btn-primary" data-shortcut="save">
               Save theme

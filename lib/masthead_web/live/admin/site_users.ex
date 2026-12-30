@@ -47,9 +47,9 @@ defmodule MastheadWeb.AdminLive.SiteUsers do
     {:noreply, push_patch(socket, to: users_path(socket, view_param(socket.assigns.view), query))}
   end
 
-  def handle_event("sort_list", %{"field" => field}, socket) do
-    {:noreply,
-     socket |> assign(:sort, toggle_sort(socket.assigns.sort, field)) |> reload_people()}
+  def handle_event("sort_list", %{"sort" => index}, socket) do
+    sort = socket.assigns.view |> sorts() |> pick_sort(index)
+    {:noreply, socket |> assign(:sort, sort) |> reload_people()}
   end
 
   def handle_event("open_upgrade", _params, socket) do
@@ -210,6 +210,22 @@ defmodule MastheadWeb.AdminLive.SiteUsers do
     ]
   end
 
+  defp sorts(:invitations) do
+    [
+      {"Email, A to Z", nil},
+      {"Email, Z to A", {:email, :desc}},
+      {"Newest first", {:inserted_at, :desc}}
+    ]
+  end
+
+  defp sorts(_members) do
+    [
+      {"Email, A to Z", nil},
+      {"Email, Z to A", {:email, :desc}},
+      {"Newest first", {:joined_at, :desc}}
+    ]
+  end
+
   defp searching?(search), do: search != ""
 
   # Query params to clear the search while keeping the active view.
@@ -221,6 +237,7 @@ defmodule MastheadWeb.AdminLive.SiteUsers do
     ~H"""
     <.shell
       title="Users"
+      lede="Everyone here can edit this site and invite others."
       site={@site}
       current_user={@current_user}
       flash={@flash}
@@ -248,81 +265,57 @@ defmodule MastheadWeb.AdminLive.SiteUsers do
         placeholder="Search people…"
         limit={length(@rows)}
         truncated?={false}
+        sort={@sort}
+        sorts={sorts(@view)}
       />
 
-      <table :if={@view == :members and @rows != []} class="table table-cards">
-        <thead>
-          <tr>
-            <.sort_th scope={:users} field={:email} sort={@sort}>Email</.sort_th>
-            <.sort_th scope={:users} field={:confirmed_at} sort={@sort}>Status</.sort_th>
-            <.sort_th scope={:users} field={:joined_at} sort={@sort}>Joined</.sort_th>
-            <th class="actions-cell"></th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr :for={m <- @rows}>
-            <td>
-              <span class="row-title">{m.email}</span>
-              <span :if={m.id == @current_user.id} class="chip chip-neutral chip-you">You</span>
-            </td>
-            <td data-label="Status">
-              <span class={"pill pill-" <> if(User.confirmed?(m), do: "live", else: "draft")}>
-                {if User.confirmed?(m), do: "Active", else: "Unconfirmed"}
-              </span>
-            </td>
-            <td data-label="Joined"><.relative_time at={m.joined_at} /></td>
-            <td class="actions-cell">
-              <div class="row-actions">
-                <button
-                  type="button"
-                  class="btn btn-danger btn-sm"
-                  phx-click="remove_member"
-                  phx-value-id={m.id}
-                  disabled={@member_count <= 1}
-                  data-confirm={
-                    if m.id == @current_user.id,
-                      do: "Remove yourself from #{@site.name}? You'll lose access to it.",
-                      else: "Remove #{m.email} from #{@site.name}?"
-                  }
-                >
-                  Remove
-                </button>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <.rows :if={@view == :members and @rows != []}>
+        <.row :for={m <- @rows} id={"member-#{m.id}"} title={m.email}>
+          <:badge>
+            <span :if={m.id == @current_user.id} class="chip chip-neutral chip-you">You</span>
+          </:badge>
+          <span>Joined <.relative_time at={m.joined_at} /></span>
+          <:meta>
+            <span class={"pill pill-" <> if(User.confirmed?(m), do: "live", else: "draft")}>
+              {if User.confirmed?(m), do: "Active", else: "Unconfirmed"}
+            </span>
+          </:meta>
+          <:menu>
+            <button
+              type="button"
+              class="is-danger"
+              phx-click="remove_member"
+              phx-value-id={m.id}
+              disabled={@member_count <= 1}
+              data-confirm={
+                if m.id == @current_user.id,
+                  do: "Remove yourself from #{@site.name}? You'll lose access to it.",
+                  else: "Remove #{m.email} from #{@site.name}?"
+              }
+            >
+              Remove
+            </button>
+          </:menu>
+        </.row>
+      </.rows>
 
-      <table :if={@view == :invitations and @rows != []} class="table table-cards">
-        <thead>
-          <tr>
-            <.sort_th scope={:users} field={:email} sort={@sort}>Email</.sort_th>
-            <th>Status</th>
-            <.sort_th scope={:users} field={:inserted_at} sort={@sort}>Invited</.sort_th>
-            <th class="actions-cell"></th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr :for={i <- @rows}>
-            <td><span class="row-title">{i.email}</span></td>
-            <td data-label="Status"><span class="pill pill-draft">Invited</span></td>
-            <td data-label="Invited"><.relative_time at={i.inserted_at} /></td>
-            <td class="actions-cell">
-              <div class="row-actions">
-                <button
-                  type="button"
-                  class="btn btn-sm"
-                  phx-click="cancel_invitation"
-                  phx-value-id={i.id}
-                  data-confirm={"Cancel the invitation to #{i.email}?"}
-                >
-                  Cancel
-                </button>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <.rows :if={@view == :invitations and @rows != []}>
+        <.row :for={i <- @rows} id={"invitation-#{i.id}"} title={i.email}>
+          <span>Invited <.relative_time at={i.inserted_at} /></span>
+          <:meta><span class="pill pill-draft">Invited</span></:meta>
+          <:menu>
+            <button
+              type="button"
+              class="is-danger"
+              phx-click="cancel_invitation"
+              phx-value-id={i.id}
+              data-confirm={"Cancel the invitation to #{i.email}?"}
+            >
+              Cancel invitation
+            </button>
+          </:menu>
+        </.row>
+      </.rows>
 
       <div :if={@rows == [] and searching?(@search)} class="empty-state">
         <h2>No people match</h2>

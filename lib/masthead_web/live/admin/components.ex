@@ -15,6 +15,12 @@ defmodule MastheadWeb.AdminLive.Components do
     default: [],
     doc: "The pages above this one as `{label, path}`, topmost first, shown before the title."
 
+  attr :lede, :string, default: nil, doc: "One line under the title: what the page is for."
+
+  attr :width, :atom,
+    default: :wide,
+    doc: ":narrow for settings, :wide for lists, :full for editors and dashboards"
+
   attr :site, :map, default: nil
   attr :current_user, :map, default: nil
   attr :flash, :map, default: %{}
@@ -224,26 +230,29 @@ defmodule MastheadWeb.AdminLive.Components do
       </aside>
 
       <main class="admin-content">
-        <header
-          :if={@title || @actions != [] || @title_meta != [] || @present_users != []}
-          class="page-head"
-        >
-          <div class="page-head-title">
-            <.breadcrumbs :if={@parents != []} parents={@parents} />
-            <h1 :if={@title} title={@title}>{@title}</h1>
-            {render_slot(@title_meta)}
-            <.presence_cluster :if={@present_users != []} users={@present_users} />
-          </div>
-          <div class="actions">
-            {render_slot(@actions)}
-          </div>
-        </header>
+        <div class={["page", "page-#{@width}"]}>
+          <header
+            :if={@title || @actions != [] || @title_meta != [] || @present_users != []}
+            class="page-head"
+          >
+            <div class="page-head-text">
+              <.breadcrumbs :if={@parents != []} parents={@parents} />
+              <div class="page-head-title">
+                <h1 :if={@title}>{@title}</h1>
+                {render_slot(@title_meta)}
+                <.presence_cluster :if={@present_users != []} users={@present_users} />
+              </div>
+              <p :if={@lede} class="page-lede">{@lede}</p>
+            </div>
+            <div class="actions">{render_slot(@actions)}</div>
+          </header>
 
-        <.unconfirmed_banner :if={@current_user} user={@current_user} />
+          <.unconfirmed_banner :if={@current_user} user={@current_user} />
 
-        <.flash_toasts flash={@flash} />
+          <.flash_toasts flash={@flash} />
 
-        {render_slot(@inner_block)}
+          {render_slot(@inner_block)}
+        </div>
       </main>
 
       <%!-- Site-scoped, so it only exists where there is content to search.
@@ -267,6 +276,7 @@ defmodule MastheadWeb.AdminLive.Components do
   slot :title_meta
 
   attr :parents, :list, default: []
+  attr :lede, :string, default: nil
 
   @doc """
   Chrome for the marketplace, the one page that serves signed-in users and
@@ -281,6 +291,8 @@ defmodule MastheadWeb.AdminLive.Components do
     <.shell
       title={@title}
       parents={@parents}
+      lede={@lede}
+      width={:full}
       current_user={@current_user}
       flash={@flash}
       active={:marketplace}
@@ -323,14 +335,11 @@ defmodule MastheadWeb.AdminLive.Components do
 
   attr :parents, :list, required: true
 
-  # The way back up. On a phone only the nearest parent is left, as an arrow.
+  # The way back up.
   defp breadcrumbs(assigns) do
     ~H"""
     <nav class="breadcrumbs" aria-label="Breadcrumb">
-      <.link :for={{label, path} <- @parents} navigate={path} title={label}>
-        <MastheadWeb.CoreComponents.icon name="hero-arrow-left" class="breadcrumb-back" />
-        <span>{label}</span>
-      </.link>
+      <.link :for={{label, path} <- @parents} navigate={path}>{label}</.link>
     </nav>
     """
   end
@@ -609,6 +618,8 @@ defmodule MastheadWeb.AdminLive.Components do
   attr :limit, :integer, required: true, doc: "the row cap applied to the list"
   attr :truncated?, :boolean, default: false, doc: "true when the list hit the cap"
   attr :total, :integer, default: nil, doc: "total rows matching the filter + search"
+  attr :sort, :any, default: nil, doc: "the active sort; see `sort_menu/1`"
+  attr :sorts, :list, default: [], doc: "the ways to sort, or none for no menu"
   slot :controls, doc: "extra controls shown beside the search box"
 
   def list_toolbar(assigns) do
@@ -629,6 +640,7 @@ defmodule MastheadWeb.AdminLive.Components do
         </div>
         <div class="admin-toolbar-controls">
           {render_slot(@controls)}
+          <.sort_menu :if={@sorts != []} scope={@scope} sort={@sort} sorts={@sorts} />
           <form phx-change="search_list" phx-submit="search_list" class="admin-search">
             <input type="hidden" name="scope" value={@scope} />
             <input
@@ -636,6 +648,7 @@ defmodule MastheadWeb.AdminLive.Components do
               name="query"
               value={@search}
               placeholder={@placeholder}
+              aria-label={@placeholder}
               phx-debounce="300"
               autocomplete="off"
               data-shortcut="search"
@@ -651,44 +664,96 @@ defmodule MastheadWeb.AdminLive.Components do
     """
   end
 
-  @doc """
-  A clickable table header. Clicking sends `"sort_list"` with `scope` +
-  `field`; the caller flips the direction with `toggle_sort/2` and passes
-  the new `{field, direction}` tuple back as `sort`.
-  """
   attr :scope, :atom, required: true
-  attr :field, :atom, required: true
-  attr :sort, :any, default: nil, doc: ~s(the active `{field, direction}` tuple, or nil)
-  slot :inner_block, required: true
+  attr :sort, :any, required: true, doc: "the active `{field, direction}`, or nil for the first"
 
-  def sort_th(assigns) do
+  attr :sorts, :list,
+    required: true,
+    doc: "`{label, {field, direction} | nil}`, the usual one first"
+
+  # Sends `"sort_list"` with `scope` and `sort`, which `pick_sort/2` reads.
+  defp sort_menu(assigns) do
     ~H"""
-    <th class={["th-sort", active_sort?(@sort, @field) && "is-sorted"]}>
-      <button type="button" phx-click="sort_list" phx-value-scope={@scope} phx-value-field={@field}>
-        {render_slot(@inner_block)}
-        <span class="th-sort-arrow" aria-hidden="true">{sort_arrow(@sort, @field)}</span>
-      </button>
-    </th>
+    <form id={"sort-#{@scope}"} phx-change="sort_list" class="visibility-filter">
+      <input type="hidden" name="scope" value={@scope} />
+      <select name="sort" aria-label="Sort by">
+        <option
+          :for={{{label, sort}, index} <- Enum.with_index(@sorts)}
+          value={index}
+          selected={sort == @sort}
+        >
+          {label}
+        </option>
+      </select>
+    </form>
     """
   end
 
-  defp active_sort?({field, _direction}, field), do: true
-  defp active_sort?(_sort, _field), do: false
+  @doc "The sort chosen in the menu of `sorts`, from its number as the browser sends it."
+  def pick_sort(sorts, index) do
+    case Integer.parse(index) do
+      {index, ""} when index >= 0 -> sorts |> Enum.at(index, {nil, nil}) |> elem(1)
+      _ -> nil
+    end
+  end
 
-  defp sort_arrow({field, :asc}, field), do: "↑"
-  defp sort_arrow({field, :desc}, field), do: "↓"
-  defp sort_arrow(_sort, _field), do: "↕"
+  attr :id, :string, default: nil
+  slot :inner_block, required: true
 
-  @doc """
-  Next sort state for a clicked header: the active column flips direction,
-  a new column starts ascending. Takes the field name as it arrives from
-  the browser.
-  """
-  def toggle_sort(sort, field) when is_binary(field),
-    do: toggle_sort(sort, String.to_existing_atom(field))
+  @doc "A list of things, as `row/1`s in one box."
+  def rows(assigns), do: ~H|<ul id={@id} class="rows">{render_slot(@inner_block)}</ul>|
 
-  def toggle_sort({field, :asc}, field), do: {field, :desc}
-  def toggle_sort(_sort, field), do: {field, :asc}
+  attr :id, :string, required: true
+  attr :title, :string, required: true
+  attr :navigate, :string, default: nil, doc: "where the whole row leads"
+  attr :class, :any, default: nil
+  slot :media, doc: "a small picture before the text"
+  slot :badge, doc: "beside the title"
+  slot :inner_block, doc: "the details under the title"
+  slot :meta, doc: "at the right: status, date, amount"
+  slot :menu, doc: "what one can do with it, as the items of a `row_menu/1`"
+
+  @doc "One thing in a list."
+  def row(assigns) do
+    ~H"""
+    <li id={@id} class={["row", @class]}>
+      <div :if={@media != []} class="row-media">{render_slot(@media)}</div>
+      <div class="row-text">
+        <.link :if={@navigate} navigate={@navigate} class="row-title">{@title}</.link>
+        <span :if={@navigate == nil} class="row-title">{@title}</span>
+        {render_slot(@badge)}
+        <div :if={@inner_block != []} class="row-sub">{render_slot(@inner_block)}</div>
+      </div>
+      <div :if={@meta != []} class="row-meta">{render_slot(@meta)}</div>
+      <.row_menu :if={@menu != []} id={"#{@id}-menu"} label={"Actions for #{@title}"}>
+        {render_slot(@menu)}
+      </.row_menu>
+    </li>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :label, :string, required: true
+  slot :inner_block, required: true
+
+  @doc "The ⋯ button of a row and its menu. The browser opens and closes it; app.js closes it after a choice."
+  def row_menu(assigns) do
+    ~H"""
+    <details
+      id={@id}
+      class="row-menu"
+      phx-mounted={JS.ignore_attributes(["open"])}
+      phx-click-away={JS.remove_attribute("open")}
+      phx-window-keydown={JS.remove_attribute("open")}
+      phx-key="Escape"
+    >
+      <summary class="row-menu-trigger" aria-label={@label}>
+        <MastheadWeb.CoreComponents.icon name="hero-ellipsis-horizontal" class="size-5" />
+      </summary>
+      <div class="row-menu-panel">{render_slot(@inner_block)}</div>
+    </details>
+    """
+  end
 
   @doc """
   Renders the Markdown / HTML format picker as a pair of cards.

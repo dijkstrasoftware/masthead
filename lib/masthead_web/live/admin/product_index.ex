@@ -5,7 +5,7 @@ defmodule MastheadWeb.AdminLive.ProductIndex do
   on_mount {MastheadWeb.AdminLive.Hooks, {:module_on, "products"}}
 
   import MastheadWeb.AdminLive.Components
-  alias Masthead.{Content, Forms, Modules, Products}
+  alias Masthead.{Content, Forms, Modules, Products, Sites}
 
   @impl true
   def mount(_params, _session, socket) do
@@ -59,6 +59,7 @@ defmodule MastheadWeb.AdminLive.ProductIndex do
     ~H"""
     <.shell
       title="Products"
+      lede="Your catalogue. Published products are at /products."
       site={@site}
       current_user={@current_user}
       action_count={@action_count}
@@ -79,65 +80,48 @@ defmodule MastheadWeb.AdminLive.ProductIndex do
         on that page, or give it another address.
       </p>
 
-      <table :if={@products != []} class="table table-cards">
-        <thead>
-          <tr>
-            <th>Product</th>
-            <th>Price</th>
-            <th>Category</th>
-            <th>Status</th>
-            <th class="actions-cell"></th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            :for={product <- @products}
-            id={"product-#{product.id}"}
-            class="row-link"
-            phx-click={JS.navigate(~p"/#{@site.slug}/products/#{product.id}/edit")}
-          >
-            <td>
-              <div class="product-cell">
-                <img :if={@images[product.id] != []} src={hd(@images[product.id])} alt="" />
-                <div>
-                  <span class="row-title">{product.name}</span>
-                  <div class="muted">/products/{product.slug}</div>
-                </div>
-              </div>
-            </td>
-            <td data-label="Price">
+      <.rows :if={@products != []}>
+        <.row
+          :for={product <- @products}
+          id={"product-#{product.id}"}
+          title={product.name}
+          navigate={~p"/#{@site.slug}/products/#{product.id}/edit"}
+        >
+          <:media :if={@images[product.id] != []}>
+            <img src={hd(@images[product.id])} alt="" />
+          </:media>
+          <span>/products/{product.slug}</span>
+          <span :if={product.category}>{product.category}</span>
+          <:meta>
+            <span :if={not product.available} class="pill pill-warn">Sold out</span>
+            <span class={["pill", if(product.published, do: "pill-live", else: "pill-draft")]}>
+              {if product.published, do: "Published", else: "Draft"}
+            </span>
+            <span class="row-amount">
               {Products.format_price(product.price_cents, @settings["currency"]) || "—"}
-            </td>
-            <td data-label="Category">{product.category}</td>
-            <td data-label="Status">
-              <span class={["pill", if(product.published, do: "pill-live", else: "pill-draft")]}>
-                {if product.published, do: "Published", else: "Draft"}
-              </span>
-              <span :if={not product.available} class="pill pill-warn">Sold out</span>
-            </td>
-            <td class="actions-cell">
-              <div class="row-actions">
-                <button
-                  type="button"
-                  phx-click={JS.navigate(~p"/#{@site.slug}/products/#{product.id}/edit")}
-                  class="btn btn-sm"
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  phx-click="delete"
-                  phx-value-id={product.id}
-                  data-confirm={"Delete #{product.name}?"}
-                  class="btn btn-danger btn-sm"
-                >
-                  Delete
-                </button>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+            </span>
+          </:meta>
+          <:menu>
+            <.link navigate={~p"/#{@site.slug}/products/#{product.id}/edit"}>Edit</.link>
+            <a
+              :if={product.published}
+              href={Sites.public_url(@site) <> "/products/" <> product.slug}
+              target="_blank"
+            >
+              View on the site
+            </a>
+            <button
+              type="button"
+              class="is-danger"
+              phx-click="delete"
+              phx-value-id={product.id}
+              data-confirm={"Delete #{product.name}?"}
+            >
+              Delete
+            </button>
+          </:menu>
+        </.row>
+      </.rows>
 
       <div :if={@products == []} class="empty-state">
         <h2>No products yet</h2>
