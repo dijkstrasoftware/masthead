@@ -25,6 +25,7 @@ defmodule MastheadWeb.ModuleHTML do
   :where(.mh-error){margin:0;font-size:.9em;color:#b42318}
   :where(.mh-note){padding:.9em 1.1em;border:1px solid color-mix(in srgb,currentColor 25%,transparent);border-radius:.4em}
   :where(.mh-button){display:inline-block;justify-self:start;font:inherit;font-weight:600;line-height:1.3;padding:.7em 1.4em;border:0;border-radius:.4em;cursor:pointer;text-decoration:none;background:var(--accent,#1f2937);color:#fff}
+  a.mh-button,a.mh-button:hover{color:#fff;text-decoration:none}
   .mh-hidden{position:absolute!important;left:-9999px!important}
   :where(.mh-products){display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,14em),1fr));gap:1.75em;margin:1.5em 0;padding:0;list-style:none}
   :where(.mh-products li){margin:0;padding:0}
