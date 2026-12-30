@@ -239,6 +239,7 @@ defmodule MastheadWeb.AdminLive.SiteModules do
     ~H"""
     <.shell
       title="Modules"
+      lede="Add what this site needs. You can cancel at any time, and what you made is kept."
       site={@site}
       current_user={@current_user}
       action_count={@action_count}
@@ -246,10 +247,6 @@ defmodule MastheadWeb.AdminLive.SiteModules do
       flash={@flash}
       active={:modules}
     >
-      <p class="muted module-lede">
-        Add what this site needs. You can cancel at any time, and what you made is kept.
-      </p>
-
       <div class="module-grid">
         <.module_card
           :for={module <- Modules.catalogue()}

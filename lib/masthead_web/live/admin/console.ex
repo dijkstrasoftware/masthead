@@ -19,7 +19,6 @@ defmodule MastheadWeb.AdminLive.Console do
        action_site: nil,
        manage_site: nil,
        manage_view: nil,
-       open_menu: nil,
        users_filter: @default_filters.users,
        users_search: "",
        users_sort: nil,
@@ -113,7 +112,7 @@ defmodule MastheadWeb.AdminLive.Console do
   defp list_limit, do: 20
 
   defp manage(socket, id, view),
-    do: assign(socket, manage_site: Sites.get_site!(id), manage_view: view, open_menu: nil)
+    do: assign(socket, manage_site: Sites.get_site!(id), manage_view: view)
 
   @impl true
   def handle_info({:site_managed, site}, socket) do
@@ -141,9 +140,10 @@ defmodule MastheadWeb.AdminLive.Console do
     {:noreply, push_patch(socket, to: admin_path(tab, socket.assigns[:"#{tab}_filter"]))}
   end
 
-  def handle_event("sort_list", %{"scope" => scope, "field" => field}, socket) do
-    sort = toggle_sort(socket.assigns[:"#{scope}_sort"], field)
-    {:noreply, socket |> assign(:"#{scope}_sort", sort) |> load_data()}
+  def handle_event("sort_list", %{"scope" => scope, "sort" => index}, socket) do
+    tab = parse_tab(%{"tab" => scope})
+    sort = tab |> sorts() |> pick_sort(index)
+    {:noreply, socket |> assign(:"#{tab}_sort", sort) |> load_data()}
   end
 
   # ---- theme tags ----
@@ -162,7 +162,7 @@ defmodule MastheadWeb.AdminLive.Console do
   end
 
   def handle_event("edit_tag", %{"id" => id}, socket) do
-    {:noreply, assign(socket, editing_tag_id: String.to_integer(id), open_menu: nil)}
+    {:noreply, assign(socket, editing_tag_id: String.to_integer(id))}
   end
 
   def handle_event("cancel_tag", _params, socket) do
@@ -184,7 +184,6 @@ defmodule MastheadWeb.AdminLive.Console do
 
     {:noreply,
      socket
-     |> assign(open_menu: nil)
      |> put_flash(:info, "Tag \"#{tag.name}\" deleted.")
      |> load_data()}
   end
@@ -194,22 +193,19 @@ defmodule MastheadWeb.AdminLive.Console do
   def handle_event("verify_user", %{"id" => id}, socket) do
     {:ok, _} = id |> Accounts.get_user!() |> Accounts.verify_user()
 
-    {:noreply,
-     socket |> assign(open_menu: nil) |> put_flash(:info, "User verified.") |> load_data()}
+    {:noreply, socket |> put_flash(:info, "User verified.") |> load_data()}
   end
 
   def handle_event("disable_user", %{"id" => id}, socket) do
     {:ok, _} = id |> Accounts.get_user!() |> Accounts.disable_user()
 
-    {:noreply,
-     socket |> assign(open_menu: nil) |> put_flash(:info, "User disabled.") |> load_data()}
+    {:noreply, socket |> put_flash(:info, "User disabled.") |> load_data()}
   end
 
   def handle_event("enable_user", %{"id" => id}, socket) do
     {:ok, _} = id |> Accounts.get_user!() |> Accounts.enable_user()
 
-    {:noreply,
-     socket |> assign(open_menu: nil) |> put_flash(:info, "User re-enabled.") |> load_data()}
+    {:noreply, socket |> put_flash(:info, "User re-enabled.") |> load_data()}
   end
 
   # ---- sites ----
@@ -217,15 +213,13 @@ defmodule MastheadWeb.AdminLive.Console do
   def handle_event("disable_site", %{"id" => id}, socket) do
     {:ok, _} = id |> Sites.get_site!() |> Sites.disable_site()
 
-    {:noreply,
-     socket |> assign(open_menu: nil) |> put_flash(:info, "Site disabled.") |> load_data()}
+    {:noreply, socket |> put_flash(:info, "Site disabled.") |> load_data()}
   end
 
   def handle_event("enable_site", %{"id" => id}, socket) do
     {:ok, _} = id |> Sites.get_site!() |> Sites.enable_site()
 
-    {:noreply,
-     socket |> assign(open_menu: nil) |> put_flash(:info, "Site enabled.") |> load_data()}
+    {:noreply, socket |> put_flash(:info, "Site enabled.") |> load_data()}
   end
 
   def handle_event("delete_site", %{"id" => id}, socket) do
@@ -233,7 +227,6 @@ defmodule MastheadWeb.AdminLive.Console do
 
     {:noreply,
      socket
-     |> assign(open_menu: nil)
      |> put_flash(:info, "Site deleted (recoverable).")
      |> load_data()}
   end
@@ -241,18 +234,7 @@ defmodule MastheadWeb.AdminLive.Console do
   def handle_event("restore_site", %{"id" => id}, socket) do
     {:ok, _} = id |> Sites.get_site!() |> Sites.restore_site()
 
-    {:noreply,
-     socket |> assign(open_menu: nil) |> put_flash(:info, "Site restored.") |> load_data()}
-  end
-
-  def handle_event("toggle_menu", %{"id" => id}, socket) do
-    id = String.to_integer(id)
-    open = if socket.assigns.open_menu == id, do: nil, else: id
-    {:noreply, assign(socket, open_menu: open)}
-  end
-
-  def handle_event("close_menu", _params, socket) do
-    {:noreply, assign(socket, open_menu: nil)}
+    {:noreply, socket |> put_flash(:info, "Site restored.") |> load_data()}
   end
 
   def handle_event("open_gift_modal", %{"site_id" => id}, socket),
@@ -265,8 +247,7 @@ defmodule MastheadWeb.AdminLive.Console do
     do: {:noreply, assign(socket, manage_site: nil)}
 
   def handle_event("open_action_modal", %{"site_id" => id}, socket) do
-    {:noreply,
-     assign(socket, action_modal?: true, action_site: Sites.get_site!(id), open_menu: nil)}
+    {:noreply, assign(socket, action_modal?: true, action_site: Sites.get_site!(id))}
   end
 
   def handle_event("close_action_modal", _params, socket) do
@@ -278,8 +259,7 @@ defmodule MastheadWeb.AdminLive.Console do
   def handle_event("verify_theme", %{"id" => id}, socket) do
     {:ok, _} = id |> Themes.get_theme!() |> Themes.verify_theme()
 
-    {:noreply,
-     socket |> assign(open_menu: nil) |> put_flash(:info, "Theme verified.") |> load_data()}
+    {:noreply, socket |> put_flash(:info, "Theme verified.") |> load_data()}
   end
 
   def handle_event("unverify_theme", %{"id" => id}, socket) do
@@ -287,7 +267,6 @@ defmodule MastheadWeb.AdminLive.Console do
 
     {:noreply,
      socket
-     |> assign(open_menu: nil)
      |> put_flash(:info, "Theme verification cleared.")
      |> load_data()}
   end
@@ -322,10 +301,48 @@ defmodule MastheadWeb.AdminLive.Console do
 
   # ---- render ----
 
+  defp sorts(:users) do
+    [
+      {"Newest first", nil},
+      {"Oldest first", {:inserted_at, :asc}},
+      {"Email, A to Z", {:email, :asc}},
+      {"Email, Z to A", {:email, :desc}},
+      {"Last login first", {:last_login_at, :desc}},
+      {"Unverified first", {:confirmed_at, :desc}},
+      {"Admins first", {:admin, :desc}}
+    ]
+  end
+
+  defp sorts(:sites) do
+    [
+      {"Newest first", nil},
+      {"Oldest first", {:inserted_at, :asc}},
+      {"Name, A to Z", {:name, :asc}},
+      {"Address, A to Z", {:slug, :asc}}
+    ]
+  end
+
+  defp sorts(:themes) do
+    [
+      {"Newest first", nil},
+      {"Name, A to Z", {:name, :asc}},
+      {"Slug, A to Z", {:slug, :asc}},
+      {"Built in first", {:source, :asc}}
+    ]
+  end
+
+  defp sorts(_tab), do: []
+
   @impl true
   def render(assigns) do
     ~H"""
-    <.shell title="Admin" current_user={@current_user} flash={@flash} active={:admin}>
+    <.shell
+      title="Admin"
+      lede="Everyone and everything on this installation."
+      current_user={@current_user}
+      flash={@flash}
+      active={:admin}
+    >
       <div class="admin-tabs">
         <button
           :for={
@@ -355,66 +372,45 @@ defmodule MastheadWeb.AdminLive.Console do
           limit={list_limit()}
           truncated?={length(@users) == list_limit()}
           total={@users_total}
+          sort={@users_sort}
+          sorts={sorts(:users)}
         />
-        <table class="table table-menus table-cards">
-          <thead>
-            <tr>
-              <.sort_th scope={:users} field={:email} sort={@users_sort}>Email</.sort_th>
-              <.sort_th scope={:users} field={:confirmed_at} sort={@users_sort}>Status</.sort_th>
-              <.sort_th scope={:users} field={:admin} sort={@users_sort}>Role</.sort_th>
-              <.sort_th scope={:users} field={:inserted_at} sort={@users_sort}>Joined</.sort_th>
-              <.sort_th scope={:users} field={:last_login_at} sort={@users_sort}>Last login</.sort_th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr :for={u <- @users}>
-              <td>{u.email}</td>
-              <td data-label="Status">
-                <.user_status user={u} />
-              </td>
-              <td data-label="Role">{if u.admin, do: "admin", else: "—"}</td>
-              <td data-label="Joined" class="muted"><.relative_time at={u.inserted_at} /></td>
-              <td data-label="Last login" class="muted">
-                <.relative_time :if={u.last_login_at} at={u.last_login_at} />
-                <span :if={is_nil(u.last_login_at)}>—</span>
-              </td>
-              <td class="admin-row-actions">
-                <.row_menu id={u.id} open?={@open_menu == u.id} label={"Actions for #{u.email}"}>
-                  <button
-                    :if={not Accounts.User.confirmed?(u)}
-                    type="button"
-                    role="menuitem"
-                    phx-click="verify_user"
-                    phx-value-id={u.id}
-                  >
-                    Verify
-                  </button>
-                  <button
-                    :if={not Accounts.User.disabled?(u)}
-                    type="button"
-                    role="menuitem"
-                    class="is-danger"
-                    phx-click="disable_user"
-                    phx-value-id={u.id}
-                    data-confirm={"Disable #{u.email}? Their sites stop resolving."}
-                  >
-                    Disable
-                  </button>
-                  <button
-                    :if={Accounts.User.disabled?(u)}
-                    type="button"
-                    role="menuitem"
-                    phx-click="enable_user"
-                    phx-value-id={u.id}
-                  >
-                    Enable
-                  </button>
-                </.row_menu>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <.rows>
+          <.row :for={u <- @users} id={"user-#{u.id}"} title={u.email}>
+            <:badge><span :if={u.admin} class="chip chip-neutral">Admin</span></:badge>
+            <span>Joined <.relative_time at={u.inserted_at} /></span>
+            <span :if={u.last_login_at}>Last login <.relative_time at={u.last_login_at} /></span>
+            <:meta><.user_status user={u} /></:meta>
+            <:menu>
+              <button
+                :if={not Accounts.User.confirmed?(u)}
+                type="button"
+                phx-click="verify_user"
+                phx-value-id={u.id}
+              >
+                Verify
+              </button>
+              <button
+                :if={not Accounts.User.disabled?(u)}
+                type="button"
+                class="is-danger"
+                phx-click="disable_user"
+                phx-value-id={u.id}
+                data-confirm={"Disable #{u.email}? Their sites stop resolving."}
+              >
+                Disable
+              </button>
+              <button
+                :if={Accounts.User.disabled?(u)}
+                type="button"
+                phx-click="enable_user"
+                phx-value-id={u.id}
+              >
+                Enable
+              </button>
+            </:menu>
+          </.row>
+        </.rows>
       </div>
 
       <div :if={@tab == :sites} class="admin-table-wrap">
@@ -427,113 +423,87 @@ defmodule MastheadWeb.AdminLive.Console do
           limit={list_limit()}
           truncated?={length(@sites) == list_limit()}
           total={@sites_total}
+          sort={@sites_sort}
+          sorts={sorts(:sites)}
         />
-        <table class="table table-menus table-cards">
-          <thead>
-            <tr>
-              <.sort_th scope={:sites} field={:name} sort={@sites_sort}>Name</.sort_th>
-              <.sort_th scope={:sites} field={:slug} sort={@sites_sort}>Slug</.sort_th>
-              <.sort_th scope={:sites} field={:inserted_at} sort={@sites_sort}>Created</.sort_th>
-              <th>Status</th>
-              <th>License</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr :for={s <- @sites}>
-              <td>{s.name}</td>
-              <td data-label="Slug" class="muted">{s.slug}</td>
-              <td data-label="Created" class="muted"><.relative_time at={s.inserted_at} /></td>
-              <td data-label="Status">
-                <span :if={not is_nil(s.deleted_at)} class="pill pill-danger">deleted</span>
-                <span
-                  :if={is_nil(s.deleted_at) and not is_nil(s.disabled_at)}
-                  class="pill pill-warn"
-                >
-                  disabled
-                </span>
-                <span :if={is_nil(s.deleted_at) and is_nil(s.disabled_at)} class="pill pill-ok">
-                  active
-                </span>
-              </td>
-              <td data-label="License">
-                <span class={["pill", Licenses.pill_class(s)]}>{Licenses.label(s)}</span>
-              </td>
-              <td class="admin-row-actions">
-                <.row_menu id={s.id} open?={@open_menu == s.id} label={"Actions for #{s.name}"}>
-                  <.link :if={is_nil(s.deleted_at)} navigate={~p"/#{s.slug}"} role="menuitem">
-                    Enter site
-                  </.link>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    phx-click="open_action_modal"
-                    phx-value-site_id={s.id}
-                  >
-                    Add action...
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    phx-click="open_gift_modal"
-                    phx-value-site_id={s.id}
-                  >
-                    {if Modules.enabled?(), do: "Pro and modules…", else: "Gift Pro…"}
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    phx-click="open_storage_modal"
-                    phx-value-site_id={s.id}
-                  >
-                    Storage limit…
-                  </button>
+        <.rows>
+          <.row
+            :for={s <- @sites}
+            id={"site-#{s.id}"}
+            title={s.name}
+            navigate={if is_nil(s.deleted_at), do: ~p"/#{s.slug}"}
+          >
+            <span>{s.slug}</span>
+            <span>Created <.relative_time at={s.inserted_at} /></span>
+            <:meta>
+              <span class={["pill", Licenses.pill_class(s)]}>{Licenses.label(s)}</span>
+              <.site_status site={s} />
+            </:meta>
+            <:menu>
+              <.link :if={is_nil(s.deleted_at)} navigate={~p"/#{s.slug}"}>
+                Enter site
+              </.link>
+              <button
+                type="button"
+                phx-click="open_action_modal"
+                phx-value-site_id={s.id}
+              >
+                Add action...
+              </button>
+              <button
+                type="button"
+                phx-click="open_gift_modal"
+                phx-value-site_id={s.id}
+              >
+                {if Modules.enabled?(), do: "Pro and modules…", else: "Gift Pro…"}
+              </button>
+              <button
+                type="button"
+                phx-click="open_storage_modal"
+                phx-value-site_id={s.id}
+              >
+                Storage limit…
+              </button>
 
-                  <hr />
+              <hr />
 
-                  <button
-                    :if={is_nil(s.disabled_at) and is_nil(s.deleted_at)}
-                    type="button"
-                    role="menuitem"
-                    phx-click="disable_site"
-                    phx-value-id={s.id}
-                  >
-                    Disable
-                  </button>
-                  <button
-                    :if={not is_nil(s.disabled_at) and is_nil(s.deleted_at)}
-                    type="button"
-                    role="menuitem"
-                    phx-click="enable_site"
-                    phx-value-id={s.id}
-                  >
-                    Enable
-                  </button>
-                  <button
-                    :if={is_nil(s.deleted_at)}
-                    type="button"
-                    role="menuitem"
-                    class="is-danger"
-                    phx-click="delete_site"
-                    phx-value-id={s.id}
-                    data-confirm={"Delete #{s.name}? It's recoverable from here."}
-                  >
-                    Delete
-                  </button>
-                  <button
-                    :if={not is_nil(s.deleted_at)}
-                    type="button"
-                    role="menuitem"
-                    phx-click="restore_site"
-                    phx-value-id={s.id}
-                  >
-                    Restore
-                  </button>
-                </.row_menu>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+              <button
+                :if={is_nil(s.disabled_at) and is_nil(s.deleted_at)}
+                type="button"
+                phx-click="disable_site"
+                phx-value-id={s.id}
+              >
+                Disable
+              </button>
+              <button
+                :if={not is_nil(s.disabled_at) and is_nil(s.deleted_at)}
+                type="button"
+                phx-click="enable_site"
+                phx-value-id={s.id}
+              >
+                Enable
+              </button>
+              <button
+                :if={is_nil(s.deleted_at)}
+                type="button"
+                class="is-danger"
+                phx-click="delete_site"
+                phx-value-id={s.id}
+                data-confirm={"Delete #{s.name}? It's recoverable from here."}
+              >
+                Delete
+              </button>
+              <button
+                :if={not is_nil(s.deleted_at)}
+                type="button"
+                phx-click="restore_site"
+                phx-value-id={s.id}
+              >
+                Restore
+              </button>
+            </:menu>
+          </.row>
+        </.rows>
       </div>
 
       <div :if={@tab == :themes} class="admin-table-wrap">
@@ -546,73 +516,53 @@ defmodule MastheadWeb.AdminLive.Console do
           limit={list_limit()}
           truncated?={length(@themes) == list_limit()}
           total={@themes_total}
+          sort={@themes_sort}
+          sorts={sorts(:themes)}
         />
-        <table class="table table-menus table-cards">
-          <thead>
-            <tr>
-              <.sort_th scope={:themes} field={:name} sort={@themes_sort}>Name</.sort_th>
-              <.sort_th scope={:themes} field={:slug} sort={@themes_sort}>Slug</.sort_th>
-              <.sort_th scope={:themes} field={:version} sort={@themes_sort}>Version</.sort_th>
-              <.sort_th scope={:themes} field={:source} sort={@themes_sort}>Source</.sort_th>
-              <th>Status</th>
-              <th>Owner</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr :for={t <- @themes}>
-              <td>{t.name}</td>
-              <td data-label="Slug" class="muted">{t.slug}</td>
-              <td data-label="Version" class="muted">{t.version}</td>
-              <td data-label="Source">{t.source}</td>
-              <td data-label="Status">
-                <span :if={t.verified} class="chip chip-verified">Verified</span>
-                <span :if={t.public and not t.verified} class="muted">community</span>
-                <span :if={t.source == "uploaded" and not t.public} class="muted">private</span>
-                <span :if={t.source == "built_in"} class="muted">—</span>
-              </td>
-              <td data-label="Owner" class="muted">{(t.owner && t.owner.email) || "—"}</td>
-              <td class="admin-row-actions">
-                <.row_menu id={t.id} open?={@open_menu == t.id} label={"Actions for #{t.name}"}>
-                  <button
-                    :if={t.source == "uploaded" and not t.verified}
-                    type="button"
-                    role="menuitem"
-                    phx-click="verify_theme"
-                    phx-value-id={t.id}
-                  >
-                    Verify
-                  </button>
-                  <button
-                    :if={t.source == "uploaded" and t.verified}
-                    type="button"
-                    role="menuitem"
-                    phx-click="unverify_theme"
-                    phx-value-id={t.id}
-                  >
-                    Unverify
-                  </button>
-                  <a
-                    :if={t.source == "uploaded"}
-                    href={~p"/admin/themes/#{t.id}/download"}
-                    role="menuitem"
-                  >
-                    Download
-                  </a>
-                  <button
-                    :if={t.source != "uploaded"}
-                    type="button"
-                    role="menuitem"
-                    disabled
-                    title="Built-in themes live in the repo and can't be downloaded."
-                  >
-                    Download
-                  </button>
-                </.row_menu>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <.rows>
+          <.row :for={t <- @themes} id={"theme-#{t.id}"} title={t.name}>
+            <span>{t.slug}</span>
+            <span>v{t.version}</span>
+            <span>{theme_owner(t)}</span>
+            <:meta>
+              <span :if={t.verified} class="chip chip-verified">Verified</span>
+              <span :if={t.public and not t.verified}>Community</span>
+              <span :if={t.source == "uploaded" and not t.public}>Private</span>
+            </:meta>
+            <:menu>
+              <button
+                :if={t.source == "uploaded" and not t.verified}
+                type="button"
+                phx-click="verify_theme"
+                phx-value-id={t.id}
+              >
+                Verify
+              </button>
+              <button
+                :if={t.source == "uploaded" and t.verified}
+                type="button"
+                phx-click="unverify_theme"
+                phx-value-id={t.id}
+              >
+                Unverify
+              </button>
+              <a
+                :if={t.source == "uploaded"}
+                href={~p"/admin/themes/#{t.id}/download"}
+              >
+                Download
+              </a>
+              <button
+                :if={t.source != "uploaded"}
+                type="button"
+                disabled
+                title="Built-in themes live in the repo and can't be downloaded."
+              >
+                Download
+              </button>
+            </:menu>
+          </.row>
+        </.rows>
       </div>
 
       <div :if={@tab == :tags} class="admin-table-wrap">
@@ -634,51 +584,39 @@ defmodule MastheadWeb.AdminLive.Console do
             </form>
           </div>
         </div>
-        <table class="table table-menus table-cards">
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Slug</th>
-              <th>Themes</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr :for={{tag, count} <- @theme_tags} id={"theme-tag-#{tag.id}"}>
-              <td :if={@editing_tag_id != tag.id}>{tag.name}</td>
-              <td :if={@editing_tag_id == tag.id}>
-                <form
-                  id={"rename-tag-#{tag.id}"}
-                  phx-submit="save_tag"
+        <.rows>
+          <%= for {tag, count} <- @theme_tags do %>
+            <li :if={@editing_tag_id == tag.id} id={"theme-tag-#{tag.id}"} class="row">
+              <form
+                id={"rename-tag-#{tag.id}"}
+                phx-submit="save_tag"
+                phx-value-id={tag.id}
+                class="tag-add-form"
+              >
+                <input type="text" name="name" value={tag.name} maxlength="30" required />
+                <button type="submit" class="btn btn-sm btn-primary">Save</button>
+                <button type="button" class="btn btn-sm" phx-click="cancel_tag">Cancel</button>
+              </form>
+            </li>
+            <.row :if={@editing_tag_id != tag.id} id={"theme-tag-#{tag.id}"} title={tag.name}>
+              <span>{tag.slug}</span>
+              <:meta>{themes_word(count)}</:meta>
+              <:menu>
+                <button type="button" phx-click="edit_tag" phx-value-id={tag.id}>
+                  Rename
+                </button>
+                <button
+                  type="button"
+                  phx-click="delete_tag"
                   phx-value-id={tag.id}
-                  class="tag-add-form"
+                  data-confirm={"Delete \"#{tag.name}\"? It comes off #{themes_word(count)}."}
                 >
-                  <input type="text" name="name" value={tag.name} maxlength="30" required />
-                  <button type="submit" class="btn btn-sm btn-primary">Save</button>
-                  <button type="button" class="btn btn-sm" phx-click="cancel_tag">Cancel</button>
-                </form>
-              </td>
-              <td data-label="Slug" class="muted">{tag.slug}</td>
-              <td data-label="Themes" class="muted">{count}</td>
-              <td class="admin-row-actions">
-                <.row_menu id={tag.id} open?={@open_menu == tag.id} label={"Actions for #{tag.name}"}>
-                  <button type="button" role="menuitem" phx-click="edit_tag" phx-value-id={tag.id}>
-                    Rename
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    phx-click="delete_tag"
-                    phx-value-id={tag.id}
-                    data-confirm={"Delete \"#{tag.name}\"? It comes off #{themes_word(count)}."}
-                  >
-                    Delete
-                  </button>
-                </.row_menu>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+                  Delete
+                </button>
+              </:menu>
+            </.row>
+          <% end %>
+        </.rows>
       </div>
       <div
         :if={@action_modal?}
@@ -762,40 +700,23 @@ defmodule MastheadWeb.AdminLive.Console do
     """
   end
 
-  attr :id, :any, required: true
-  attr :open?, :boolean, required: true
-  attr :label, :string, required: true
-  slot :inner_block, required: true
+  attr :site, :map, required: true
 
-  defp row_menu(assigns) do
+  defp site_status(assigns) do
     ~H"""
-    <div class="row-menu" phx-click-away={@open? && "close_menu"}>
-      <button
-        type="button"
-        class="row-menu-trigger"
-        phx-click="toggle_menu"
-        phx-value-id={@id}
-        aria-haspopup="menu"
-        aria-expanded={to_string(@open?)}
-        aria-label={@label}
-      >
-        <.dots_icon />
-      </button>
-
-      <div :if={@open?} class="row-menu-panel" role="menu">
-        {render_slot(@inner_block)}
-      </div>
-    </div>
+    <span class={["pill", site_status_class(@site)]}>{site_status_label(@site)}</span>
     """
   end
 
-  defp dots_icon(assigns) do
-    ~H"""
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <circle cx="12" cy="5" r="1.75" />
-      <circle cx="12" cy="12" r="1.75" />
-      <circle cx="12" cy="19" r="1.75" />
-    </svg>
-    """
-  end
+  defp site_status_label(%{deleted_at: at}) when at != nil, do: "deleted"
+  defp site_status_label(%{disabled_at: at}) when at != nil, do: "disabled"
+  defp site_status_label(_site), do: "active"
+
+  defp site_status_class(%{deleted_at: at}) when at != nil, do: "pill-danger"
+  defp site_status_class(%{disabled_at: at}) when at != nil, do: "pill-warn"
+  defp site_status_class(_site), do: "pill-ok"
+
+  defp theme_owner(%{source: "built_in"}), do: "Built in"
+  defp theme_owner(%{owner: %{email: email}}), do: email
+  defp theme_owner(_theme), do: "No owner"
 end

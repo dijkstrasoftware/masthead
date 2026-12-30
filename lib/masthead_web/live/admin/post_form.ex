@@ -555,7 +555,9 @@ defmodule MastheadWeb.AdminLive.PostForm do
   def render(assigns) do
     ~H"""
     <.shell
-      title={@page_title}
+      title={if @post, do: @post.title, else: @page_title}
+      width={:full}
+      parents={[{"Posts", ~p"/#{@site.slug}/posts"}]}
       site={@site}
       current_user={@current_user}
       action_count={@action_count}
@@ -870,8 +872,21 @@ defmodule MastheadWeb.AdminLive.PostForm do
       />
     </div>
 
-    <div class="wizard-footer">
+    <div class="save-bar editor-bar">
       <button type="button" phx-click="back" class="btn">&larr; Back</button>
+      <button :if={@editing} type="submit" form="content-form" class="btn btn-primary">
+        Save changes
+      </button>
+      <button
+        :if={not @editing}
+        type="submit"
+        form="content-form"
+        name="action"
+        value="draft"
+        class="btn btn-primary"
+      >
+        Save as draft
+      </button>
     </div>
     """
   end

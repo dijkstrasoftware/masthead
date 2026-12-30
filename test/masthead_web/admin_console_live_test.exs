@@ -104,7 +104,7 @@ defmodule MastheadWeb.AdminConsoleLiveTest do
       pills =
         html
         |> LazyHTML.from_document()
-        |> LazyHTML.query("tbody tr")
+        |> LazyHTML.query(".row")
         |> Enum.filter(&(LazyHTML.text(&1) =~ user.email))
         |> Enum.map(&(&1 |> LazyHTML.query(".pill") |> Enum.map(fn p -> LazyHTML.text(p) end)))
 
@@ -144,30 +144,36 @@ defmodule MastheadWeb.AdminConsoleLiveTest do
     assert_patch(lv, ~p"/admin/users/all")
   end
 
-  test "clicking a column header sorts the list and flips on a second click", %{conn: conn} do
+  test "the sort menu sorts the list, either way", %{conn: conn} do
     for email <- ["aaa@example.com", "zzz@example.com"] do
       {:ok, _} = Accounts.register_user(%{"email" => email, "password" => "password1234"})
     end
 
     {:ok, lv, _} = live(conn, ~p"/admin")
 
-    html = click_sort(lv, "email")
+    html = sort_by(lv, "Email, A to Z")
     assert index_of(html, "aaa@example.com") < index_of(html, "zzz@example.com")
 
-    html = click_sort(lv, "email")
+    html = sort_by(lv, "Email, Z to A")
     assert index_of(html, "zzz@example.com") < index_of(html, "aaa@example.com")
   end
 
-  defp click_sort(lv, field) do
-    lv
-    |> element(~s(button[phx-value-scope="users"][phx-value-field="#{field}"]))
-    |> render_click()
+  defp sort_by(lv, label) do
+    [value] =
+      lv
+      |> render()
+      |> LazyHTML.from_document()
+      |> LazyHTML.query("#sort-users option")
+      |> Enum.filter(&(String.trim(LazyHTML.text(&1)) == label))
+      |> Enum.flat_map(&LazyHTML.attribute(&1, "value"))
+
+    lv |> element("#sort-users") |> render_change(%{"scope" => "users", "sort" => value})
   end
 
   # The signed-in admin's own email also sits in the page shell, so only the
-  # table body says anything about the sort.
+  # rows say anything about the sort.
   defp index_of(html, needle) do
-    [rows] = Regex.run(~r/<tbody.*<\/tbody>/s, html)
+    [rows] = Regex.run(~r/<ul class="rows">.*?<\/ul>/s, html)
     {start, _} = :binary.match(rows, needle)
     start
   end
@@ -175,8 +181,6 @@ defmodule MastheadWeb.AdminConsoleLiveTest do
   test "admin can verify an unverified user", %{conn: conn, member: member} do
     refute Accounts.User.confirmed?(member)
     {:ok, lv, _} = live(conn, ~p"/admin")
-
-    open_row_menu(lv, member)
 
     lv
     |> element(~s(button[phx-click="verify_user"][phx-value-id="#{member.id}"]))
@@ -188,8 +192,6 @@ defmodule MastheadWeb.AdminConsoleLiveTest do
   test "admin can disable and re-enable a site", %{conn: conn, site: site} do
     {:ok, lv, _} = live(conn, ~p"/admin")
     lv |> element(~s(button[phx-value-tab="sites"])) |> render_click()
-
-    open_row_menu(lv, site)
 
     lv
     |> element(~s(button[phx-click="disable_site"][phx-value-id="#{site.id}"]))
@@ -204,8 +206,6 @@ defmodule MastheadWeb.AdminConsoleLiveTest do
     )
     |> render_click()
 
-    open_row_menu(lv, site)
-
     lv
     |> element(~s(button[phx-click="enable_site"][phx-value-id="#{site.id}"]))
     |> render_click()
@@ -216,8 +216,6 @@ defmodule MastheadWeb.AdminConsoleLiveTest do
   test "admin can soft-delete and restore a site", %{conn: conn, site: site} do
     {:ok, lv, _} = live(conn, ~p"/admin")
     lv |> element(~s(button[phx-value-tab="sites"])) |> render_click()
-
-    open_row_menu(lv, site)
 
     lv
     |> element(~s(button[phx-click="delete_site"][phx-value-id="#{site.id}"]))
@@ -232,8 +230,6 @@ defmodule MastheadWeb.AdminConsoleLiveTest do
     )
     |> render_click()
 
-    open_row_menu(lv, site)
-
     lv
     |> element(~s(button[phx-click="restore_site"][phx-value-id="#{site.id}"]))
     |> render_click()
@@ -244,8 +240,6 @@ defmodule MastheadWeb.AdminConsoleLiveTest do
   test "admin can add a custom action to a site via the modal", %{conn: conn, site: site} do
     {:ok, lv, _} = live(conn, ~p"/admin")
     lv |> element(~s(button[phx-value-tab="sites"])) |> render_click()
-
-    open_row_menu(lv, site)
 
     lv
     |> element(~s(button[phx-click="open_action_modal"][phx-value-site_id="#{site.id}"]))
@@ -307,12 +301,6 @@ defmodule MastheadWeb.AdminConsoleLiveTest do
     result
   end
 
-  defp open_row_menu(lv, row) do
-    lv
-    |> element(~s(button[phx-click="toggle_menu"][phx-value-id="#{row.id}"]))
-    |> render_click()
-  end
-
   describe "managing a site" do
     defp with_modules(_context) do
       System.put_env("FEATURES", "modules")
@@ -321,8 +309,11 @@ defmodule MastheadWeb.AdminConsoleLiveTest do
 
     defp manage(conn, site, modal) do
       {:ok, lv, _} = live(conn, ~p"/admin/sites")
-      open_row_menu(lv, site)
-      lv |> element(~s(button[phx-click="open_#{modal}_modal"])) |> render_click()
+
+      lv
+      |> element(~s(#site-#{site.id} button[phx-click="open_#{modal}_modal"]))
+      |> render_click()
+
       lv
     end
 
@@ -437,13 +428,10 @@ defmodule MastheadWeb.AdminConsoleLiveTest do
       tag = Masthead.Themes.get_theme_tag_by_slug("brutalist")
       assert has_element?(lv, "#theme-tag-#{tag.id}", "Brutalist")
 
-      open_row_menu(lv, tag)
       lv |> element(~s(button[phx-click="edit_tag"][phx-value-id="#{tag.id}"])) |> render_click()
       lv |> form("#rename-tag-#{tag.id}", %{"name" => "Brutal"}) |> render_submit()
       assert has_element?(lv, "#theme-tag-#{tag.id}", "Brutal")
       assert Masthead.Themes.get_theme_tag_by_slug("brutalist").name == "Brutal"
-
-      open_row_menu(lv, tag)
 
       lv
       |> element(~s(button[phx-click="delete_tag"][phx-value-id="#{tag.id}"]))

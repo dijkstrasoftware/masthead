@@ -156,6 +156,7 @@ defmodule MastheadWeb.AdminLive.SiteStats do
     ~H"""
     <.shell
       title="Statistics"
+      lede="Who visits this site, and what they read."
       site={@site}
       current_user={@current_user}
       action_count={@action_count}

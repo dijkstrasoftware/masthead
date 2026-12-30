@@ -121,6 +121,8 @@ defmodule MastheadWeb.AdminLive.FormEdit do
     ~H"""
     <.shell
       title={@title}
+      width={:narrow}
+      parents={[{"Forms", ~p"/#{@site.slug}/forms"}]}
       site={@site}
       current_user={@current_user}
       action_count={@action_count}
@@ -301,9 +303,9 @@ defmodule MastheadWeb.AdminLive.FormEdit do
           </div>
         </section>
 
-        <div class="form-actions">
-          <button type="submit" class="btn btn-primary" data-shortcut="save">Save form</button>
+        <div class="save-bar">
           <.link navigate={~p"/#{@site.slug}/forms"} class="btn">Cancel</.link>
+          <button type="submit" class="btn btn-primary" data-shortcut="save">Save form</button>
         </div>
       </.form>
     </.shell>

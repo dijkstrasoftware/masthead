@@ -190,7 +190,13 @@ defmodule MastheadWeb.AdminLive.SiteIndex do
   @impl true
   def render(assigns) do
     ~H"""
-    <.shell title="Your sites" current_user={@current_user} flash={@flash} active={:sites}>
+    <.shell
+      title="Your sites"
+      lede="Each site has its own address, content and theme."
+      current_user={@current_user}
+      flash={@flash}
+      active={:sites}
+    >
       <:actions>
         <button type="button" phx-click="open_modal" class="btn btn-primary btn-add btn-shimmer">
           <span class="btn-add-icon" aria-hidden="true">+</span>

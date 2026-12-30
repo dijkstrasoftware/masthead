@@ -54,6 +54,7 @@ defmodule MastheadWeb.AdminLive.OrderIndex do
     ~H"""
     <.shell
       title="Orders"
+      lede="What customers bought, newest first."
       site={@site}
       current_user={@current_user}
       action_count={@action_count}
@@ -94,38 +95,22 @@ defmodule MastheadWeb.AdminLive.OrderIndex do
         </div>
       </div>
 
-      <table :if={@orders != []} class="table table-cards">
-        <thead>
-          <tr>
-            <th>Order</th>
-            <th>Items</th>
-            <th>Delivery</th>
-            <th>Total</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            :for={order <- @orders}
-            id={"order-#{order.id}"}
-            class="row-link"
-            phx-click={JS.navigate(~p"/#{@site.slug}/orders/#{order.id}")}
-          >
-            <td>
-              <.link navigate={~p"/#{@site.slug}/orders/#{order.id}"} class="row-title">
-                {order.number}, {order.name || order.email}
-              </.link>
-              <div class="muted">{Calendar.strftime(order.paid_at, "%-d %b %Y, %H:%M UTC")}</div>
-            </td>
-            <td data-label="Items"><span class="message-short">{items(order)}</span></td>
-            <td data-label="Delivery">{delivery(order)}</td>
-            <td data-label="Total">{Products.format_price(order.total_cents, order.currency)}</td>
-            <td data-label="Status">
-              <span class={["pill", elem(status(order), 0)]}>{elem(status(order), 1)}</span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <.rows :if={@orders != []}>
+        <.row
+          :for={order <- @orders}
+          id={"order-#{order.id}"}
+          title={"#{order.number}, #{order.name || order.email}"}
+          navigate={~p"/#{@site.slug}/orders/#{order.id}"}
+        >
+          <span class="message-short">{items(order)}</span>
+          <:meta>
+            <span>{delivery(order)}</span>
+            <span class={["pill", elem(status(order), 0)]}>{elem(status(order), 1)}</span>
+            <span>{Products.format_price(order.total_cents, order.currency)}</span>
+            <.relative_time at={order.paid_at} />
+          </:meta>
+        </.row>
+      </.rows>
 
       <div :if={@orders == [] and @all_count > 0} class="empty-state">
         <h2>All done</h2>

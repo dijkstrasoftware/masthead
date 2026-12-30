@@ -111,6 +111,8 @@ defmodule MastheadWeb.AdminLive.DomainSetup do
     ~H"""
     <.shell
       title="Custom domain"
+      width={:narrow}
+      parents={[{"Settings", ~p"/#{@site.slug}/settings"}]}
       site={@site}
       current_user={@current_user}
       action_count={@action_count}
