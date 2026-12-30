@@ -231,6 +231,11 @@ document.addEventListener("click", e => {
 //   - Cmd/Ctrl+F        → focus the list's search box (browser find otherwise)
 //   - Cmd/Ctrl+K        → open the command palette
 //   - c (no modifier)   → new (ignored while typing in an input)
+// A row's menu closes once something in it is chosen.
+document.addEventListener("click", (e) => {
+  e.target.closest?.(".row-menu-panel a, .row-menu-panel button")?.closest("details").removeAttribute("open")
+})
+
 function isEditableTarget(el) {
   if (!el) return false
   const tag = el.tagName

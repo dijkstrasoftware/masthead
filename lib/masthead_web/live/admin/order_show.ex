@@ -57,6 +57,8 @@ defmodule MastheadWeb.AdminLive.OrderShow do
     ~H"""
     <.shell
       title={"Order #{@order.number}"}
+      parents={[{"Orders", ~p"/#{@site.slug}/orders"}]}
+      width={:narrow}
       site={@site}
       current_user={@current_user}
       action_count={@action_count}
@@ -65,7 +67,34 @@ defmodule MastheadWeb.AdminLive.OrderShow do
       active={:orders}
     >
       <:actions>
-        <.link navigate={~p"/#{@site.slug}/orders"} class="btn">All orders</.link>
+        <button
+          :if={@order.status == "paid"}
+          type="button"
+          class="btn btn-primary"
+          phx-click="fulfill"
+          phx-disable-with="One moment…"
+        >
+          {if @order.delivery == "pickup", do: "Ready to pick up", else: "Mark as sent"}
+        </button>
+        <button
+          :if={@order.status in ~w(paid fulfilled)}
+          type="button"
+          class="btn"
+          phx-click="refund"
+          phx-disable-with="One moment…"
+          data-confirm={"Pay #{money(@order.total_cents - @order.refunded_cents, @order)} back to the customer? This can't be undone."}
+        >
+          Refund
+        </button>
+        <button
+          :if={@order.status in ~w(fulfilled refunded)}
+          type="button"
+          class="btn btn-danger"
+          phx-click="delete"
+          data-confirm="Delete this order and the customer's details? You may need it for your books. This can't be undone."
+        >
+          Delete
+        </button>
       </:actions>
 
       <article class="message-detail">
@@ -78,36 +107,6 @@ defmodule MastheadWeb.AdminLive.OrderShow do
               Paid {Calendar.strftime(@order.paid_at, "%-d %B %Y, %H:%M UTC")}
             </span>
           </p>
-          <div class="row-actions">
-            <button
-              :if={@order.status == "paid"}
-              type="button"
-              class="btn btn-primary btn-sm"
-              phx-click="fulfill"
-              phx-disable-with="One moment…"
-            >
-              {if @order.delivery == "pickup", do: "Ready to pick up", else: "Mark as sent"}
-            </button>
-            <button
-              :if={@order.status in ~w(paid fulfilled)}
-              type="button"
-              class="btn btn-sm"
-              phx-click="refund"
-              phx-disable-with="One moment…"
-              data-confirm={"Pay #{money(@order.total_cents - @order.refunded_cents, @order)} back to the customer? This can't be undone."}
-            >
-              Refund
-            </button>
-            <button
-              :if={@order.status in ~w(fulfilled refunded)}
-              type="button"
-              class="btn btn-danger btn-sm"
-              phx-click="delete"
-              data-confirm="Delete this order and the customer's details? You may need it for your books. This can't be undone."
-            >
-              Delete
-            </button>
-          </div>
         </header>
         <dl>
           <div :for={item <- @order.items}>

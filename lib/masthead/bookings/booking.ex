@@ -22,18 +22,16 @@ defmodule Masthead.Bookings.Booking do
     timestamps(type: :utc_datetime)
   end
 
-  @doc "What the customer fills in."
+  @doc "What the customer fills in. Errors are codes of `Masthead.Themes.Messages`."
   def changeset(booking, attrs) do
     booking
     |> cast(attrs, [:name, :email, :phone, :note])
-    |> validate_required([:name, :email], message: "Please fill this in.")
-    |> validate_format(:email, ~r/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/,
-      message: "This doesn't look like an email address."
-    )
-    |> validate_length(:name, max: 150, message: "This is too long.")
-    |> validate_length(:email, max: 200, message: "This is too long.")
-    |> validate_length(:phone, max: 50, message: "This is too long.")
-    |> validate_length(:note, max: 2000, message: "This is too long.")
+    |> validate_required([:name, :email], message: "required")
+    |> validate_format(:email, ~r/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/, message: "email")
+    |> validate_length(:name, max: 150, message: "too_long")
+    |> validate_length(:email, max: 200, message: "too_long")
+    |> validate_length(:phone, max: 50, message: "too_long")
+    |> validate_length(:note, max: 2000, message: "too_long")
     |> update_change(:phone, &(&1 || ""))
     |> update_change(:note, &(&1 || ""))
   end

@@ -7,9 +7,10 @@ defmodule MastheadWeb.ShopController do
   """
   use MastheadWeb, :controller
 
-  alias Masthead.{Content, Modules, Orders, Products, Shop}
+  alias Masthead.{Orders, Products}
   alias Masthead.Shop.{Cart, Order}
-  alias MastheadWeb.{ModuleHTML, ModulePage, ViewTracker}
+  alias Masthead.Themes.Support
+  alias MastheadWeb.{ModulePage, ViewTracker}
 
   plug :keep_private
   plug :require_shop when action != :order
@@ -22,19 +23,20 @@ defmodule MastheadWeb.ShopController do
   end
 
   defp require_shop(conn, _opts) do
-    if Modules.on?(conn.assigns.current_site, "ecommerce"),
+    if ModulePage.shown?(conn, "ecommerce"),
       do: conn,
-      else: conn |> ModulePage.hand_over("shop/cart") |> halt()
+      else: conn |> ModulePage.hand_over("cart") |> halt()
   end
 
   # ---- the cart ----
 
-  @doc "How many things are in this visitor's cart."
-  def cart_count(conn), do: conn |> cart() |> Cart.count()
-
   defp cart(conn), do: get_session(conn, "cart") || %{}
 
-  def cart(conn, _params), do: show_cart(conn, nil)
+  def cart(conn, _params) do
+    if ModulePage.own_page?(conn, "cart"),
+      do: ModulePage.hand_over(conn, "cart"),
+      else: show_cart(conn, nil)
+  end
 
   def add(conn, params) do
     product = Products.get_published(conn.assigns.current_site.id, text(params["product"]))
@@ -43,30 +45,35 @@ defmodule MastheadWeb.ShopController do
 
     conn
     |> put_session("cart", cart || cart(conn))
-    |> redirect(to: "/shop/cart")
+    |> redirect(to: "/cart")
   end
 
-  @doc "The cart's one form: new quantities, and then perhaps on to paying."
+  @doc """
+  What a visitor sends with the cart: `quantity` by product id, a product id to `remove`,
+  and `next=pay` with a `delivery` to order. A theme can do that with one form or several.
+  """
   def change(conn, params) do
     cart = Enum.reduce(quantities(params), cart(conn), &change_quantity/2)
     conn = put_session(conn, "cart", cart)
 
-    if params["next"] == "pay",
+    if params["next"] == "pay" and params["remove"] == nil,
       do: check_out(conn, cart, text(params["delivery"])),
-      else: redirect(conn, to: "/shop/cart")
+      else: redirect(conn, to: "/cart")
   end
 
   # Only of what is in the cart already.
   defp change_quantity({id, quantity}, cart),
     do: if(is_map_key(cart, id), do: Cart.put(cart, id, quantity), else: cart)
 
-  defp quantities(%{"quantity" => %{} = quantities, "remove" => id}) when is_binary(id),
-    do: quantities(%{"quantity" => Map.put(quantities, id, "0")})
+  defp quantities(params), do: typed_quantities(params["quantity"]) ++ removed(params["remove"])
 
-  defp quantities(%{"quantity" => %{} = quantities}),
+  defp typed_quantities(%{} = quantities),
     do: for({id, text} <- quantities, id =~ ~r/^\d{1,18}$/, n = number(text), do: {id, n})
 
-  defp quantities(_params), do: []
+  defp typed_quantities(_nothing), do: []
+
+  defp removed(id) when is_binary(id), do: [{id, 0}]
+  defp removed(_nothing), do: []
 
   defp number(text) when is_binary(text) do
     case Integer.parse(text) do
@@ -87,7 +94,7 @@ defmodule MastheadWeb.ShopController do
     case earlier && Orders.abandon(earlier) do
       %Order{status: status} = order
       when status in ~w(paid fulfilled) and earlier.status == "pending" ->
-        redirect(conn, to: "/shop/orders/" <> order.token)
+        redirect(conn, to: "/orders/" <> order.token)
 
       _unpaid ->
         place(conn, cart, delivery)
@@ -109,59 +116,34 @@ defmodule MastheadWeb.ShopController do
   end
 
   defp show_cart(conn, problem) do
-    site = conn.assigns.current_site
-    settings = Shop.settings(site)
     earlier = last_order(conn)
-    lines = Cart.lines(cart(conn), site.id, if(earlier, do: Orders.reserved(earlier), else: %{}))
-
-    body =
-      ModuleHTML.cart(%{
-        __changed__: nil,
-        lines: lines,
-        images: Products.image_urls(site.id, Enum.map(lines, & &1.product)),
-        currency: Products.settings(site)["currency"],
-        deliveries: Shop.deliveries(settings),
-        settings: settings,
-        terms: terms(site, settings["terms_page"]),
-        open?: Shop.open?(site),
-        problem: problem
-      })
-
-    ModulePage.show(conn, "Your cart", "shop/cart", ModuleHTML.to_html(body), track: false)
+    reserved = if earlier, do: Orders.reserved(earlier), else: %{}
+    lines = conn |> cart() |> Cart.lines(conn.assigns.current_site.id, reserved)
+    ModulePage.show(conn, {:cart, lines, problem}, track: false)
   end
-
-  defp terms(_site, nil), do: nil
-  defp terms(site, slug), do: Content.get_published_page_by_slug(site.id, slug)
 
   # ---- afterwards ----
 
-  # Also when the module is off by now: the customer did pay.
+  # Also when the module is off by now: the customer did pay. The theme has to have a
+  # template for it, though.
   def order(conn, %{"token" => token}) do
-    case Orders.get_by_token(conn.assigns.current_site.id, token) do
-      nil -> ModulePage.hand_over(conn, "shop/orders")
-      order -> show_order(conn, order |> Orders.refresh() |> latest(order))
-    end
+    site = conn.assigns.current_site
+
+    order =
+      if Support.supports_module?(site, "ecommerce"), do: Orders.get_by_token(site.id, token)
+
+    if order,
+      do: show_order(conn, order |> Orders.refresh() |> latest(order)),
+      else: ModulePage.hand_over(conn, "orders")
   end
 
   defp latest({:ok, status, order}, _known), do: {order, status}
   defp latest({:error, _reason}, known), do: {known, :open}
 
   defp show_order(conn, {order, status}) do
-    site = conn.assigns.current_site
-
-    body =
-      ModuleHTML.order(%{
-        __changed__: nil,
-        order: order,
-        processing?: status == :processing,
-        settings: Shop.settings(site)
-      })
-
-    title = "Order #{order.number}"
-
     conn
     |> empty_cart(order, status)
-    |> ModulePage.show(title, "shop/orders", ModuleHTML.to_html(body), track: false)
+    |> ModulePage.show({:order, order, status == :processing}, track: false)
   end
 
   # Only the first time, by the one who ordered: they may be shopping again.

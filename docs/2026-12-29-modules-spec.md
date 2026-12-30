@@ -121,16 +121,45 @@ subscriptions working unchanged.
 
 ## Public site
 
-Renderers are frozen and most themes know nothing of modules. So modules make plain HTML
-that is shown inside the theme's own `page` template, which every theme has:
+The theme makes all HTML of a module; Masthead hands it the data. That takes a theme with
+`render_version` `v2`, which is `v1` plus the following. Older themes render as they did and
+can't show modules.
 
-- Own pages: `/products`, `/products/<slug>`, `/forms/<slug>`. A page the owner already
-  has at `/products` keeps that address.
-- Embeds in any Markdown or HTML page or post: `[form:contact]`, `[products]` and
-  `[products:cakes]`. When a module is off, its embeds disappear.
-- Styling inherits the theme's fonts and `--accent`, with class names a theme can override.
+**Support is declared.** `"modules": ["forms", "products", "ecommerce", "bookings"]` in the manifest.
+Without the templates of a module it lists, a theme can't be uploaded.
 
-Theme variables (`products`, `forms`) can follow in a new render version.
+| Module | Templates | Addresses |
+|---|---|---|
+| Forms | `form` | `/forms/<slug>` |
+| Products | `products`, `product` | `/products`, `/products/<slug>` |
+| Ecommerce | `cart`, `order` | `/cart`, `/orders/<token>` |
+| Bookings | `services`, `times`, `booking_form`, `booking` | `/book`, `/book/<service>`, `/bookings/<token>` |
+
+These pages exist as soon as the module is on. A page the owner already has at `/products`
+`/cart` or `/book` keeps that address.
+
+**A module and a theme have to fit.** A module can't be added, bought or gifted while the
+site's theme doesn't support it, such a theme can't be chosen while the module is on, and a
+theme's new version can't drop a module that a site uses. `Masthead.Themes.Support` decides
+all of this. One gap is left open on purpose: a payment that comes through after the theme
+was changed does turn the module on, since it was paid for, and the admin then says that the
+theme doesn't show it. Themes can be filtered by module.
+
+**Fields place things.** The types `form`, `product`, `products` (all, or a category) and `service` go
+where `text` and `file` do: tokens, page and post options, and inside `object` and `list`.
+The owner picks from a menu; what is gone or switched off is empty in the template. There
+are no shortcodes. `form_options`, `product_options` and `service_options` are fields of the theme for
+every form, product or service.
+
+**Tags wrap what a visitor sends:** `{% form %}`, `{% add_to_cart %}`, `{% update_cart %}`,
+`{% checkout %}`, `{% book %}` and `{% cancel_booking %}`. Masthead writes the `<form>`, its address and the hidden inputs; what is
+inside is the theme's.
+
+**Texts** are the theme's too, as tokens. For what Masthead says itself, such as a required
+field, there are English defaults in `Masthead.Themes.Messages`.
+
+What a theme gets is described in `Masthead.CLI.Instructions`, which `masthead guide` prints. The
+built-in Default theme supports every module and is the example.
 
 ## Modules in phase 1
 
@@ -141,7 +170,7 @@ minutes. Above the monthly limit visitors are told that the form can't take mess
 so that no message disappears unnoticed.
 
 **Products.** Name, photos, price, category, description, sold out, order. An optional
-"order" button leads to one of the site's forms.
+"order" button, a token of the theme, leads to one of the site's forms.
 
 ## Ecommerce
 
@@ -152,9 +181,9 @@ Behind a feature of its own, `FEATURES=modules,ecommerce`; without it the module
 Stripe's full dashboard). Payments are direct charges on that account: the shop is the
 seller, pays Stripe's fees and carries refunds and disputes. Masthead takes no share.
 
-**Buying.** `/shop/cart` holds the cart, in the visitor's session. "Order and pay" makes the
+**Buying.** `/cart` holds the cart, in the visitor's session. "Order and pay" makes the
 order and sends the customer to Stripe Checkout, which asks for name, email, phone and
-address. `/shop/orders/<token>` then says how the order stands, without personal details.
+address. `/orders/<token>` then says how the order stands, without personal details.
 
 **Stock** is optional per product. It is reserved while someone pays, for half an hour, and
 comes back when they don't. One visitor can have five unpaid orders.
@@ -179,7 +208,7 @@ processing customers' data for the shops, and on how long orders are kept.
 
 A proof of concept, behind `FEATURES=modules,bookings`.
 
-**Visitors** choose a service at `/book` (or where a page says `[booking]`), a free time and
+**Visitors** choose a service at `/book` (or a page that shows them), a free time and
 fill in their name and email. `/bookings/<token>` is the appointment's own page, to cancel it
 or add it to a calendar; it doesn't show personal details. Emails: a confirmation, a reminder
 the day before, and one when it is cancelled.

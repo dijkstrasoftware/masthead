@@ -28,7 +28,7 @@ defmodule Masthead.Themes.Package do
   """
 
   alias Masthead.Themes
-  alias Masthead.Themes.{Loader, Manifest, Sandbox, Theme}
+  alias Masthead.Themes.{Loader, Manifest, Sandbox, Support, Theme}
 
   @max_zip_bytes 5 * 1024 * 1024
   @max_uncompressed_bytes 25 * 1024 * 1024
@@ -86,7 +86,11 @@ defmodule Masthead.Themes.Package do
         "manifest.json: " <> Enum.join(msgs, "; ")
 
       {:template_missing, name} ->
-        "templates/#{name}.liquid is missing."
+        "templates/#{name}.liquid is missing." <> needed_for(Support.module_for_template(name))
+
+      {:modules_in_use, count} ->
+        "This version supports fewer modules, and #{sites(count)} this theme with one of them. " <>
+          "Keep those modules, or give the theme another slug to make it a new one."
 
       {:template_invalid, name, _} ->
         "templates/#{name}.liquid failed to parse."
@@ -129,6 +133,12 @@ defmodule Masthead.Themes.Package do
         "Upload failed: #{inspect(other)}"
     end
   end
+
+  defp needed_for(nil), do: ""
+  defp needed_for(module), do: " A theme with \"#{module}\" in modules needs it."
+
+  defp sites(1), do: "1 site uses"
+  defp sites(count), do: "#{count} sites use"
 
   # ---- step 1: size cap ----
 
@@ -222,9 +232,9 @@ defmodule Masthead.Themes.Package do
 
   defp read_bundle(root) do
     with {:ok, manifest} <- read_manifest(root),
-         {:ok, templates} <- read_templates(root),
-         {:ok, page_templates} <- read_page_templates(root),
-         {:ok, page_configs} <- read_page_configs(root),
+         {:ok, templates} <- read_templates(root, manifest),
+         {:ok, page_templates} <- read_page_templates(root, manifest),
+         {:ok, page_configs} <- read_page_configs(root, manifest),
          {:ok, css} <- read_css(root) do
       asset_files = list_asset_files(root)
 
@@ -262,19 +272,21 @@ defmodule Masthead.Themes.Package do
     end
   end
 
-  defp read_templates(root) do
-    with {:ok, required} <- read_required_templates(root) do
-      read_optional_templates(root, required)
+  defp read_templates(root, manifest) do
+    with {:ok, required} <- read_required_templates(root, manifest) do
+      read_optional_templates(root, required, manifest)
     end
   end
 
-  defp read_required_templates(root) do
-    Enum.reduce_while(@template_names, {:ok, %{}}, fn name, {:ok, acc} ->
+  defp read_required_templates(root, manifest) do
+    names = @template_names ++ Support.templates(manifest.modules)
+
+    Enum.reduce_while(names, {:ok, %{}}, fn name, {:ok, acc} ->
       path = Path.join([root, "templates", name <> ".liquid"])
 
       case File.read(path) do
         {:ok, body} ->
-          case Sandbox.parse(body) do
+          case Sandbox.parse(body, manifest.render_version) do
             {:ok, template} -> {:cont, {:ok, Map.put(acc, String.to_atom(name), template)}}
             {:error, err} -> {:halt, {:error, {:template_invalid, name, err}}}
           end
@@ -288,13 +300,13 @@ defmodule Masthead.Themes.Package do
     end)
   end
 
-  defp read_optional_templates(root, acc) do
+  defp read_optional_templates(root, acc, manifest) do
     Enum.reduce_while(@optional_template_names, {:ok, acc}, fn name, {:ok, acc} ->
       path = Path.join([root, "templates", name <> ".liquid"])
 
       case File.read(path) do
         {:ok, body} ->
-          case Sandbox.parse(body) do
+          case Sandbox.parse(body, manifest.render_version) do
             {:ok, template} -> {:cont, {:ok, Map.put(acc, String.to_atom(name), template)}}
             {:error, err} -> {:halt, {:error, {:template_invalid, name, err}}}
           end
@@ -310,7 +322,7 @@ defmodule Masthead.Themes.Package do
 
   # Theme pages live in templates/pages/<name>.liquid. Names are author-chosen,
   # so they're kept as string keys (never atoms) here and in the cache.
-  defp read_page_templates(root) do
+  defp read_page_templates(root, manifest) do
     dir = Path.join([root, "templates", "pages"])
 
     case File.dir?(dir) do
@@ -325,7 +337,7 @@ defmodule Masthead.Themes.Package do
 
           case File.read(path) do
             {:ok, body} ->
-              case Sandbox.parse(body) do
+              case Sandbox.parse(body, manifest.render_version) do
                 {:ok, template} -> {:cont, {:ok, Map.put(acc, name, template)}}
                 {:error, err} -> {:halt, {:error, {:page_template_invalid, name, err}}}
               end
@@ -349,7 +361,7 @@ defmodule Masthead.Themes.Package do
   # Each `templates/pages/<name>.json` is an optional sidecar config (label,
   # description, page_options). Validated strictly: a present-but-invalid one fails
   # the install, like a bad manifest/template.
-  defp read_page_configs(root) do
+  defp read_page_configs(root, manifest) do
     dir = Path.join([root, "templates", "pages"])
 
     case File.dir?(dir) do
@@ -370,7 +382,7 @@ defmodule Masthead.Themes.Package do
 
           case File.read(path) do
             {:ok, body} ->
-              case Manifest.parse_page_config(body) do
+              case Manifest.parse_page_config(body, manifest) do
                 {:ok, config} -> {:cont, {:ok, Map.put(acc, name, config)}}
                 {:error, errors} -> {:halt, {:error, {:page_config_invalid, name, errors}}}
               end
@@ -445,7 +457,7 @@ defmodule Masthead.Themes.Package do
       else: {:error, {:manifest_invalid, ["version: must look like 1.0.0"]}}
   end
 
-  defp install_or_update(%Manifest{slug: slug, version: new_version}, owner_id) do
+  defp install_or_update(%Manifest{slug: slug, version: new_version} = manifest, owner_id) do
     case Masthead.Repo.get_by(Theme, slug: slug, owner_id: owner_id, source: "uploaded") do
       nil ->
         {:ok, :install}
@@ -454,10 +466,18 @@ defmodule Masthead.Themes.Package do
         with {:ok, new_v} <- parse_version(new_version),
              {:ok, old_v} <- parse_version(old_version) do
           case Version.compare(new_v, old_v) do
-            :gt -> {:ok, {:update, existing}}
+            :gt -> check_modules(existing, manifest)
             _ -> {:error, {:version_not_newer, slug, old_version, new_version}}
           end
         end
+    end
+  end
+
+  # A site can't lose a module because the maker of its theme uploads a new version.
+  defp check_modules(existing, manifest) do
+    case Support.sites_losing(existing, manifest.modules) do
+      0 -> {:ok, {:update, existing}}
+      count -> {:error, {:modules_in_use, count}}
     end
   end
 
@@ -591,7 +611,11 @@ defmodule Masthead.Themes.Package do
       "render_version" => m.render_version,
       "tokens" => Enum.map(m.tokens, &Manifest.field_to_map/1),
       "page_options" => Enum.map(m.page_options, &Manifest.field_to_map/1),
-      "post_options" => Enum.map(m.post_options, &Manifest.field_to_map/1)
+      "post_options" => Enum.map(m.post_options, &Manifest.field_to_map/1),
+      "modules" => m.modules,
+      "form_options" => Enum.map(m.form_options, &Manifest.field_to_map/1),
+      "product_options" => Enum.map(m.product_options, &Manifest.field_to_map/1),
+      "service_options" => Enum.map(m.service_options, &Manifest.field_to_map/1)
     }
   end
 

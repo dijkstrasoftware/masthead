@@ -39,6 +39,7 @@ defmodule Masthead.Forms do
   end
 
   def get_form!(site_id, id), do: Repo.get_by!(Form, site_id: site_id, id: id)
+  def get_form(site_id, id), do: Repo.get_by(Form, site_id: site_id, id: id)
   def get_form_by_slug(site_id, slug), do: Repo.get_by(Form, site_id: site_id, slug: slug)
   def change_form(form, attrs \\ %{}), do: Form.changeset(form, attrs)
 
@@ -59,6 +60,29 @@ defmodule Masthead.Forms do
 
   def update_form(%Form{} = form, attrs), do: form |> Form.changeset(attrs) |> Repo.update()
   def delete_form(%Form{} = form), do: Repo.delete(form)
+
+  # ---- the token ----
+
+  @token_salt "module-form"
+  @min_seconds 2
+  @max_seconds 60 * 60 * 24
+
+  @doc """
+  Goes along hidden in a form on the site, and says when it was shown: a form sent within a
+  moment wasn't filled in by a person, and one without a token didn't come from the site.
+  Bookings use it too, with an id of their own kind.
+  """
+  def token(%{id: id}),
+    do: Phoenix.Token.sign(MastheadWeb.Endpoint, @token_salt, {id, now()})
+
+  def valid_token?(%{id: id}, token) do
+    case Phoenix.Token.verify(MastheadWeb.Endpoint, @token_salt, token, max_age: @max_seconds) do
+      {:ok, {^id, shown_at}} -> now() - shown_at >= @min_seconds
+      _ -> false
+    end
+  end
+
+  defp now, do: System.system_time(:second)
 
   # ---- messages ----
 
@@ -116,7 +140,8 @@ defmodule Masthead.Forms do
   @doc """
   Takes in a visitor's answers, keyed `"f0"`, `"f1"`… by the field's place.
 
-  `{:error, errors}` has a message per key. `{:error, :full}` means the month's
+  `{:error, errors}` has a message per key, as `Masthead.Themes.Messages` takes them.
+  `{:error, :full}` means the month's
   limit is reached, `{:error, :too_many}` that this visitor sent a lot already.
   `about` is what the visitor came from, such as a product.
   """
@@ -148,12 +173,12 @@ defmodule Masthead.Forms do
 
   defp clean(_value), do: ""
 
-  defp error(%Field{required: true}, ""), do: "Please fill this in."
+  defp error(%Field{required: true}, ""), do: "required"
   defp error(_field, ""), do: nil
 
   defp error(field, value) do
     cond do
-      String.length(value) > @max_answer -> "This is too long."
+      String.length(value) > @max_answer -> "too_long"
       valid?(field, value) -> nil
       true -> invalid(field.type)
     end
@@ -168,10 +193,10 @@ defmodule Masthead.Forms do
 
   defp email?(value), do: value =~ ~r/^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-  defp invalid("email"), do: "This doesn't look like an email address."
-  defp invalid("number"), do: "This should be a number."
-  defp invalid("date"), do: "This isn't a date."
-  defp invalid(_type), do: "Please choose one of the options."
+  defp invalid("email"), do: "email"
+  defp invalid("number"), do: "number"
+  defp invalid("date"), do: "date"
+  defp invalid(_type), do: "choice"
 
   defp busy?(_form, nil), do: false
 

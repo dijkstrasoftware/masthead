@@ -42,19 +42,19 @@ defmodule MastheadWeb.AdminLive.PageForm do
       end
 
     theme_manifest = Themes.manifest_for_site(socket.assigns.site)
-    page_option_fields = extract_page_option_fields(theme_manifest)
-    has_page_options? = page_option_fields != []
+    page_option_fields = extract_page_option_fields(theme_manifest, socket.assigns.site)
+    has_page_options? = SettingsFields.any_visible?(page_option_fields)
     page_template_names = Themes.Loader.manifest_page_template_names(theme_manifest)
 
     # `?template=<name>` (from a theme-page todo) preselects that template.
     draft =
       if socket.assigns.live_action == :new and params["template"] in page_template_names,
-        do: put_template(draft, theme_manifest, params["template"]),
+        do: put_template(draft, theme_manifest, params["template"], socket.assigns.site),
         else: draft
 
     # Give any existing list-item option fresh `_id`s so the editor can track
     # them across add/remove/reorder.
-    fields = settings_fields_for(draft, theme_manifest, page_option_fields)
+    fields = settings_fields_for(draft, theme_manifest, page_option_fields, socket.assigns.site)
     draft = update_page_options(draft, &SettingsFields.hydrate(&1, fields))
 
     {:ok,
@@ -94,10 +94,10 @@ defmodule MastheadWeb.AdminLive.PageForm do
   defp maybe_allow_import(socket), do: socket
 
   # The site's current theme manifest (a plain map from the DB), or nil.
-  defp extract_page_option_fields(manifest) do
+  defp extract_page_option_fields(manifest, site) do
     manifest
     |> Manifest.option_fields(:page_options)
-    |> normalize_field_list()
+    |> SettingsFields.fields_for(site)
   end
 
   # A theme page's settings come from its sidecar config
@@ -114,9 +114,9 @@ defmodule MastheadWeb.AdminLive.PageForm do
 
   defp page_config(_manifest, _template), do: nil
 
-  defp page_settings_fields(manifest, template) do
+  defp page_settings_fields(manifest, template, site) do
     case page_config(manifest, template) do
-      %{} = cfg -> normalize_field_list(Manifest.option_fields(cfg, :page_options))
+      %{} = cfg -> cfg |> Manifest.option_fields(:page_options) |> SettingsFields.fields_for(site)
       _ -> []
     end
   end
@@ -137,8 +137,8 @@ defmodule MastheadWeb.AdminLive.PageForm do
 
   # Seed the draft with the chosen template's settings (incl. any default list
   # items) so the editor opens pre-filled with the theme's defaults.
-  defp put_template(draft, manifest, name) do
-    meta = SettingsFields.hydrate(%{}, page_settings_fields(manifest, name))
+  defp put_template(draft, manifest, name, site) do
+    meta = SettingsFields.hydrate(%{}, page_settings_fields(manifest, name, site))
 
     draft
     |> Map.put("format", "theme")
@@ -151,8 +151,6 @@ defmodule MastheadWeb.AdminLive.PageForm do
   defp page_template_options(manifest, names) do
     Enum.map(names, fn name -> %{name: name, label: page_setting_label(manifest, name)} end)
   end
-
-  defp normalize_field_list(list), do: SettingsFields.normalize_fields(list)
 
   @impl true
   def handle_event("choose_format", %{"format" => "theme"}, socket) do
@@ -192,7 +190,8 @@ defmodule MastheadWeb.AdminLive.PageForm do
       true ->
         # Seed the draft with the chosen template's settings (incl. any default
         # list items) so the editor opens pre-filled with the theme's defaults.
-        {:noreply, update(socket, :draft, &put_template(&1, socket.assigns.theme_manifest, name))}
+        %{theme_manifest: manifest, site: site} = socket.assigns
+        {:noreply, update(socket, :draft, &put_template(&1, manifest, name, site))}
     end
   end
 
@@ -626,11 +625,11 @@ defmodule MastheadWeb.AdminLive.PageForm do
   # The settings field schema for whatever the draft currently is: a theme
   # page's sidecar config, or the theme's global page options for markdown/html.
   defp current_settings_fields(%{assigns: a}),
-    do: settings_fields_for(a.draft, a.theme_manifest, a.page_option_fields)
+    do: settings_fields_for(a.draft, a.theme_manifest, a.page_option_fields, a.site)
 
-  defp settings_fields_for(draft, theme_manifest, page_option_fields) do
+  defp settings_fields_for(draft, theme_manifest, page_option_fields, site) do
     if draft["format"] == "theme",
-      do: page_settings_fields(theme_manifest, draft["template"] || ""),
+      do: page_settings_fields(theme_manifest, draft["template"] || "", site),
       else: page_option_fields
   end
 
@@ -675,7 +674,9 @@ defmodule MastheadWeb.AdminLive.PageForm do
   def render(assigns) do
     ~H"""
     <.shell
-      title={@page_title}
+      title={if @page, do: @page.title, else: @page_title}
+      width={:full}
+      parents={[{"Pages", ~p"/#{@site.slug}/pages"}]}
       site={@site}
       current_user={@current_user}
       action_count={@action_count}
@@ -724,7 +725,7 @@ defmodule MastheadWeb.AdminLive.PageForm do
           <% 3 -> %>
             <%= if @draft["format"] == "theme" do %>
               <.theme_settings_step
-                fields={page_settings_fields(@theme_manifest, @draft["template"] || "")}
+                fields={page_settings_fields(@theme_manifest, @draft["template"] || "", @site)}
                 draft={@draft}
                 changeset={@changeset}
                 editing={@page != nil}
@@ -1149,8 +1150,21 @@ defmodule MastheadWeb.AdminLive.PageForm do
       />
     </div>
 
-    <div class="wizard-footer">
+    <div class="save-bar editor-bar">
       <button type="button" phx-click="back" class="btn">&larr; Back</button>
+      <button :if={@editing} type="submit" form="content-form" class="btn btn-primary">
+        Save changes
+      </button>
+      <button
+        :if={not @editing}
+        type="submit"
+        form="content-form"
+        name="action"
+        value="draft"
+        class="btn btn-primary"
+      >
+        Save as draft
+      </button>
     </div>
     """
   end
@@ -1193,8 +1207,21 @@ defmodule MastheadWeb.AdminLive.PageForm do
       />
     </div>
 
-    <div class="wizard-footer">
+    <div class="save-bar editor-bar">
       <button type="button" phx-click="back" class="btn">&larr; Back</button>
+      <button :if={@editing} type="submit" form="content-form" class="btn btn-primary">
+        Save changes
+      </button>
+      <button
+        :if={not @editing}
+        type="submit"
+        form="content-form"
+        name="action"
+        value="draft"
+        class="btn btn-primary"
+      >
+        Save as draft
+      </button>
     </div>
     """
   end

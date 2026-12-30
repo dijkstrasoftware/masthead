@@ -2,17 +2,17 @@ defmodule MastheadWeb.BookingController do
   @moduledoc "Booking an appointment on a site: what, when, who, and the appointment's own page."
   use MastheadWeb, :controller
 
-  alias Masthead.{Bookings, Content}
-  alias MastheadWeb.{BookingHTML, ModuleContent, ModuleHTML, ModulePage, ViewTracker}
+  alias Masthead.{Bookings, Forms}
+  alias Masthead.Themes.Support
+  alias MastheadWeb.{ModulePage, ViewTracker}
 
   @days 14
-  @taken "Sorry, that time isn't free any more. Please choose another."
 
   plug :require_open when action in [:index, :service, :book]
   plug :keep_private when action in [:show, :cancel, :calendar]
 
   defp require_open(conn, _opts) do
-    if Bookings.open?(conn.assigns.current_site),
+    if ModulePage.shown?(conn, "bookings") and Bookings.open?(conn.assigns.current_site),
       do: conn,
       else: conn |> ModulePage.hand_over("book") |> halt()
   end
@@ -28,17 +28,9 @@ defmodule MastheadWeb.BookingController do
 
   # A page the owner made at `/book` keeps that address.
   def index(conn, _params) do
-    site = conn.assigns.current_site
-
-    if Content.get_published_page_by_slug(site.id, "book"),
+    if ModulePage.own_page?(conn, "book"),
       do: ModulePage.hand_over(conn, "book"),
-      else:
-        ModulePage.show(
-          conn,
-          Bookings.settings(site)["title"],
-          "book",
-          ModuleContent.services_html(site)
-        )
+      else: ModulePage.show(conn, :services)
   end
 
   # ---- when ----
@@ -59,7 +51,7 @@ defmodule MastheadWeb.BookingController do
   defp show_service(conn, service, %{"at" => at}) do
     case chosen(conn, service, at) do
       {:ok, at} -> show_form(conn, service, at)
-      :error -> show_times(conn, service, nil, @taken)
+      :error -> show_times(conn, service, nil, "taken")
     end
   end
 
@@ -93,21 +85,14 @@ defmodule MastheadWeb.BookingController do
     [earlier, later] = [Date.add(from, -@days), Date.add(from, @days)]
     last = Date.add(today, settings["days_ahead"])
 
-    body =
-      BookingHTML.times(%{
-        __changed__: nil,
-        service: service,
-        days: Bookings.free_times(site, service, from, @days),
-        from: from,
-        earlier: if(Date.after?(from, today), do: Enum.max([earlier, today], Date)),
-        later: if(not Date.after?(later, last), do: later),
-        timezone: settings["timezone"],
-        problem: problem
-      })
+    times = %{
+      days: Bookings.free_times(site, service, from, @days),
+      earlier: if(Date.after?(from, today), do: Enum.max([earlier, today], Date)),
+      later: if(not Date.after?(later, last), do: later),
+      problem: problem
+    }
 
-    ModulePage.show(conn, service.name, "book/service", ModuleHTML.to_html(body),
-      track: problem == nil
-    )
+    ModulePage.show(conn, {:times, service, times}, track: problem == nil)
   end
 
   defp start_date(text, today) when is_binary(text) do
@@ -121,22 +106,8 @@ defmodule MastheadWeb.BookingController do
 
   # ---- who ----
 
-  defp show_form(conn, service, at, assigns \\ %{}) do
-    body =
-      %{
-        __changed__: nil,
-        service: service,
-        at: at,
-        token: ModuleContent.token(as_form(service)),
-        values: %{},
-        errors: %{},
-        problem: nil
-      }
-      |> Map.merge(assigns)
-      |> BookingHTML.form()
-
-    ModulePage.show(conn, service.name, "book/service", ModuleHTML.to_html(body), track: false)
-  end
+  defp show_form(conn, service, at, sent \\ %{}),
+    do: ModulePage.show(conn, {:booking_form, service, at, sent}, track: false)
 
   # The token against bots is that of forms; this keeps the two apart.
   defp as_form(service), do: %{id: {"booking", service.id}}
@@ -150,7 +121,7 @@ defmodule MastheadWeb.BookingController do
         ModulePage.hand_over(conn, "book/service")
 
       at == :error ->
-        conn |> put_status(:unprocessable_entity) |> show_times(service, nil, @taken)
+        conn |> put_status(:unprocessable_entity) |> show_times(service, nil, "taken")
 
       true ->
         take_in(conn, service, elem(at, 1), params)
@@ -163,8 +134,8 @@ defmodule MastheadWeb.BookingController do
       params["website"] not in [nil, ""] ->
         redirect(conn, to: "/book")
 
-      not ModuleContent.valid_token?(as_form(service), text(params["token"])) ->
-        retry(conn, service, at, params, "Please check your details and book again.")
+      not Forms.valid_token?(as_form(service), text(params["token"])) ->
+        retry(conn, service, at, params, "check_details")
 
       true ->
         store(conn, service, at, params)
@@ -182,19 +153,13 @@ defmodule MastheadWeb.BookingController do
       {:error, :taken} ->
         conn
         |> put_status(:conflict)
-        |> show_times(service, to_string(NaiveDateTime.to_date(at)), @taken)
+        |> show_times(service, to_string(NaiveDateTime.to_date(at)), "taken")
 
       {:error, :too_many} ->
-        retry(
-          conn,
-          service,
-          at,
-          params,
-          "You have made several appointments today. Please get in touch instead."
-        )
+        retry(conn, service, at, params, "too_many_bookings")
 
       {:error, errors} ->
-        retry(conn, service, at, params, "Please check the marked fields.", errors)
+        retry(conn, service, at, params, "check_fields", errors)
     end
   end
 
@@ -208,7 +173,8 @@ defmodule MastheadWeb.BookingController do
 
   # ---- the appointment ----
 
-  # Also when the module is off by now: the appointment stands.
+  # Also when the module is off by now: the appointment stands. The theme has to have a
+  # template for it, though.
   def show(conn, params), do: with_booking(conn, params, &show_booking/2)
 
   def cancel(conn, params), do: with_booking(conn, params, &cancel_booking/2)
@@ -216,23 +182,16 @@ defmodule MastheadWeb.BookingController do
   def calendar(conn, params), do: with_booking(conn, params, &send_calendar/2)
 
   defp with_booking(conn, %{"token" => token}, fun) do
-    case Bookings.get_by_token(conn.assigns.current_site.id, token) do
-      nil -> ModulePage.hand_over(conn, "bookings")
-      booking -> fun.(conn, booking)
-    end
+    site = conn.assigns.current_site
+
+    booking =
+      if Support.supports_module?(site, "bookings"), do: Bookings.get_by_token(site.id, token)
+
+    if booking, do: fun.(conn, booking), else: ModulePage.hand_over(conn, "bookings")
   end
 
-  defp show_booking(conn, booking) do
-    body =
-      BookingHTML.booking(%{
-        __changed__: nil,
-        booking: booking,
-        upcoming?: Bookings.upcoming?(booking),
-        contact: Bookings.settings(conn.assigns.current_site)["email"]
-      })
-
-    ModulePage.show(conn, "Your appointment", "bookings", ModuleHTML.to_html(body), track: false)
-  end
+  defp show_booking(conn, booking),
+    do: ModulePage.show(conn, {:booking, booking}, track: false)
 
   defp cancel_booking(conn, booking) do
     Bookings.cancel(conn.assigns.current_site, booking, :customer)

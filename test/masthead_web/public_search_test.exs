@@ -44,6 +44,7 @@ defmodule MastheadWeb.PublicSearchTest do
 
   defp search(site, q) do
     conn(:get, "/search", %{"q" => q})
+    |> Plug.Test.init_test_session(%{})
     |> Plug.Conn.assign(:current_site, site)
     |> PublicController.search(%{"q" => q})
   end

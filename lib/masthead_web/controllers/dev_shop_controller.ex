@@ -48,7 +48,7 @@ defmodule MastheadWeb.DevShopController do
 
   defp outcome(_params), do: %{status: :failed}
 
-  defp shop(order), do: Sites.public_url(Repo.get!(Sites.Site, order.site_id)) <> "/shop"
+  defp shop(order), do: Sites.public_url(Repo.get!(Sites.Site, order.site_id))
 
   defp field(name, label, value),
     do: ~s(<p><label>#{label} <input name="#{name}" value="#{value}"></label></p>)

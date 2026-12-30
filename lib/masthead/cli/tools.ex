@@ -17,7 +17,7 @@ defmodule Masthead.CLI.Tools do
 
   alias Masthead.{Content, CustomDomains, Growth, Licenses, Repo, Sites, Themes, Uploads}
   alias Masthead.CLI.ModuleTools
-  alias Masthead.Themes.{Loader, Manifest, OptionValues, Theme}
+  alias Masthead.Themes.{Choices, Loader, Manifest, OptionValues, Support, Theme}
 
   @string %{type: "string"}
   @boolean %{type: "boolean"}
@@ -87,10 +87,15 @@ defmodule Masthead.CLI.Tools do
      "Themes by where they are: installed on the site (default), mine (uploaded by you), or the marketplace. Yours say in used_by which sites an update changes.",
      %{
        from: %{type: "string", enum: ["installed", "mine", "marketplace"]},
-       search: @string
+       search: @string,
+       module: %{
+         type: "string",
+         enum: Support.keys(),
+         description: "Only themes that support it."
+       }
      }, []},
     {:read, "get_theme",
-     "What a theme can be set up with: its tokens, page and post options, and theme pages with theirs. Of the site's own theme, the token values too.",
+     "What a theme can be set up with: the modules it supports, its tokens, page, post, form, product and service options, and theme pages with theirs. Of the site's own theme, the token values too.",
      %{
        theme: %{
          type: ["string", "integer"],
@@ -247,16 +252,20 @@ defmodule Masthead.CLI.Tools do
   defp run("list_themes", site, user, input) do
     search = text(input["search"])
 
+    modules = List.wrap(input["module"])
+    supporting = fn themes -> Enum.filter(themes, &Support.supports?(&1, modules)) end
+
     case input["from"] || "installed" do
       "installed" ->
         themes = Enum.filter(Themes.list_themes_for_site(site), &matches?(&1, search))
-        {:ok, theme_list(themes, site)}
+        {:ok, themes |> supporting.() |> theme_list(site)}
 
       "mine" ->
-        {:ok, with_use(Themes.list_themes(user.id, search), site, user)}
+        {:ok, user.id |> Themes.list_themes(search) |> supporting.() |> with_use(site, user)}
 
       "marketplace" ->
-        {:ok, theme_list(Enum.take(Themes.list_marketplace(user.id, :all, search), 50), site)}
+        themes = user.id |> Themes.list_marketplace(:all, search) |> supporting.()
+        {:ok, themes |> Enum.take(50) |> theme_list(site)}
 
       _ ->
         {:error, "from: must be one of installed, mine, marketplace"}
@@ -272,6 +281,9 @@ defmodule Masthead.CLI.Tools do
           tokens: Enum.map(tokens(theme.manifest), &field_view/1),
           page_options: Enum.map(options(theme.manifest, :page_options), &field_view/1),
           post_options: Enum.map(options(theme.manifest, :post_options), &field_view/1),
+          form_options: Enum.map(options(theme.manifest, :form_options), &field_view/1),
+          product_options: Enum.map(options(theme.manifest, :product_options), &field_view/1),
+          service_options: Enum.map(options(theme.manifest, :service_options), &field_view/1),
           theme_pages: Enum.map(theme_pages(theme.manifest), &theme_page_view(theme.manifest, &1))
         })
 
@@ -437,18 +449,22 @@ defmodule Masthead.CLI.Tools do
 
   @doc """
   Puts `site` on `theme`, installing it when it isn't yet. Token values the new theme
-  can't take are dropped, and theme pages it has no template for are named.
+  can't take are dropped, and theme pages it has no template for are named. Refused when the
+  site uses a module that the theme doesn't support.
   """
   def activate_theme(site, %Theme{} = theme) do
     fields = tokens(theme.manifest)
 
     kept =
       for {key, value} <- site.theme_tokens || %{},
-          {:ok, cast} <- [OptionValues.merge(fields, %{}, %{key => value}, &upload?(site, &1))],
+          {:ok, cast} <- [
+            OptionValues.merge(fields, %{}, %{key => value}, &Choices.find(site, &1, &2))
+          ],
           into: %{},
           do: {key, cast[key]}
 
-    with :ok <- install(site, theme),
+    with :ok <- Support.check_theme(site, theme),
+         :ok <- install(site, theme),
          {:ok, site} <-
            Sites.update_settings(site, %{"theme_id" => theme.id, "theme_tokens" => kept}) do
       Loader.invalidate(theme.id)
@@ -594,12 +610,10 @@ defmodule Masthead.CLI.Tools do
   end
 
   defp merge_values(label, fields, stored, changes, site) do
-    with {:error, messages} <- OptionValues.merge(fields, stored, changes, &upload?(site, &1)),
+    with {:error, messages} <-
+           OptionValues.merge(fields, stored, changes, &Choices.find(site, &1, &2)),
          do: {:error, Enum.map(messages, &"#{label}: #{&1}")}
   end
-
-  defp upload?(site, id),
-    do: id < 9_223_372_036_854_775_807 and Uploads.get_upload(site.id, id) != nil
 
   defp check_template("theme", template, manifest) do
     names = theme_pages(manifest)
@@ -860,6 +874,7 @@ defmodule Masthead.CLI.Tools do
       name: theme.name,
       version: theme.version,
       description: theme.description,
+      modules: Support.supported(theme),
       in_use: theme.id == site.theme_id
     }
   end

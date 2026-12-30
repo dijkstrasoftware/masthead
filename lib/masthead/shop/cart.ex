@@ -33,7 +33,8 @@ defmodule Masthead.Shop.Cart do
   def count(cart), do: cart |> Map.values() |> Enum.sum()
 
   @doc """
-  The cart's lines, by name, with a `problem` where one can't be bought like this.
+  The cart's lines, by name, with a `problem` where one can't be bought like this
+  (a message of `Masthead.Themes.Messages`).
   Products that are gone are left out. `reserved` has the stock, by product id, that
   this visitor's own unfinished order is holding.
   """
@@ -60,9 +61,9 @@ defmodule Masthead.Shop.Cart do
     end
   end
 
-  defp problem(%Product{available: false}, _left, _quantity), do: "Sold out"
-  defp problem(_product, 0, _quantity), do: "Sold out"
-  defp problem(_product, left, quantity) when quantity > left, do: "Only #{left} left"
+  defp problem(%Product{available: false}, _left, _quantity), do: {"sold_out", %{}}
+  defp problem(_product, 0, _quantity), do: {"sold_out", %{}}
+  defp problem(_product, left, quantity) when quantity > left, do: {"only_left", %{count: left}}
   defp problem(_product, _left, _quantity), do: nil
 
   def total(lines), do: lines |> Enum.map(& &1.cents) |> Enum.sum()

@@ -76,6 +76,9 @@ defmodule MastheadWeb.AdminLive.ShopSettings do
     ~H"""
     <.shell
       title="Shop settings"
+      lede="How customers pay you, and how they get what they bought."
+      parents={[{"Orders", ~p"/#{@site.slug}/orders"}]}
+      width={:narrow}
       site={@site}
       current_user={@current_user}
       action_count={@action_count}
@@ -83,10 +86,6 @@ defmodule MastheadWeb.AdminLive.ShopSettings do
       flash={@flash}
       active={:orders}
     >
-      <:actions>
-        <.link navigate={~p"/#{@site.slug}/orders"} class="btn">All orders</.link>
-      </:actions>
-
       <div :if={@missing != []} class="module-notice" id="shop-missing">
         <strong>Before your shop opens:</strong>
         <ul>
@@ -216,11 +215,12 @@ defmodule MastheadWeb.AdminLive.ShopSettings do
               </small>
               <.error message={@errors["terms_page"]} />
             </label>
-            <div>
-              <button type="submit" class="btn btn-primary" data-shortcut="save">Save</button>
-            </div>
           </div>
         </section>
+
+        <div class="save-bar">
+          <button type="submit" class="btn btn-primary" data-shortcut="save">Save</button>
+        </div>
       </form>
     </.shell>
     """

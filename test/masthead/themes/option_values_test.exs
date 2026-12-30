@@ -9,6 +9,7 @@ defmodule Masthead.Themes.OptionValuesTest do
     %{"key" => "columns", "type" => "number"},
     %{"key" => "style", "type" => "select", "options" => ["dark", "light"]},
     %{"key" => "logo", "type" => "file"},
+    %{"key" => "form", "type" => "form"},
     %{"key" => "hero", "type" => "object", "fields" => [%{"key" => "image", "type" => "file"}]},
     %{
       "key" => "links",
@@ -18,11 +19,19 @@ defmodule Masthead.Themes.OptionValuesTest do
   ]
 
   defp merge(changes, stored \\ %{}),
-    do: OptionValues.merge(@fields, stored, changes, &(&1 == 7))
+    do: OptionValues.merge(@fields, stored, changes, &find/2)
+
+  defp find("file", 7), do: {:ok, "7"}
+  defp find("file", _id), do: {:error, "must be the id of one of the site's uploads"}
+  defp find("form", "contact"), do: {:ok, "3"}
 
   test "stores scalars the way the admin form does, as strings" do
     assert merge(%{"wide" => false, "columns" => 3, "logo" => 7, "accent" => "#fff"}) ==
              {:ok, %{"wide" => "false", "columns" => "3", "logo" => "7", "accent" => "#fff"}}
+  end
+
+  test "stores what is picked under the id the site knows it by" do
+    assert merge(%{"form" => "contact"}) == {:ok, %{"form" => "3"}}
   end
 
   test "casts inside objects and lists" do

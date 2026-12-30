@@ -18,8 +18,6 @@ defmodule Masthead.Bookings do
 
   @days ~w(1 2 3 4 5 6 7)
   @defaults %{
-    "title" => "Book an appointment",
-    "show_in_nav" => true,
     "email" => "",
     "timezone" => "Europe/Amsterdam",
     # By day of the week, 1 being Monday.
@@ -28,8 +26,18 @@ defmodule Masthead.Bookings do
     "notice_hours" => 12,
     "days_ahead" => 60
   }
+  # What a visitor fills in. The labels are messages of `Masthead.Themes.Messages`.
+  @fields [
+    %{name: "name", label: "name", type: "text", required: true},
+    %{name: "email", label: "email_label", type: "email", required: true},
+    %{name: "phone", label: "phone", type: "tel", required: false},
+    %{name: "note", label: "note", type: "textarea", required: false}
+  ]
   # Per visitor per day. Each booking sends an email to an address they typed.
   @max_a_day 5
+
+  @doc "What someone who books fills in."
+  def fields, do: @fields
 
   # ---- settings ----
 
@@ -50,15 +58,6 @@ defmodule Masthead.Bookings do
       do: Modules.put_settings(site, "bookings", values),
       else: {:error, errors}
   end
-
-  defp check("title", title) when is_binary(title) do
-    case title |> String.trim() |> String.slice(0, 60) do
-      "" -> {:ok, "title", @defaults["title"]}
-      title -> {:ok, "title", title}
-    end
-  end
-
-  defp check("show_in_nav", show?) when is_boolean(show?), do: {:ok, "show_in_nav", show?}
 
   defp check("email", email) when is_binary(email) do
     email = String.trim(email)
@@ -252,7 +251,7 @@ defmodule Masthead.Bookings do
   @doc """
   Books `service` at `local_start`, for what a visitor filled in.
 
-  `{:error, errors}` has a message per field, `{:error, :taken}` means that the time isn't
+  `{:error, errors}` has a code of `Masthead.Themes.Messages` per field, `{:error, :taken}` means that the time isn't
   free (any more), and `{:error, :too_many}` that this visitor booked a lot today.
   """
   def book(

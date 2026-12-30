@@ -1,0 +1,25 @@
+{% assign texts = theme.tokens.product_texts %}
+{% assign shop = theme.tokens.shop_texts %}
+{% assign order_form = theme.tokens.order_form %}
+<article class="product">
+  <h1>{{ product.name | escape }}</h1>
+  {% if product.images.size > 0 %}
+    <div class="product-photos">
+      {% for image in product.images %}<img src="{{ image }}" alt="{{ product.name | escape }}" />{% endfor %}
+    </div>
+  {% endif %}
+  {% if product.price %}<p class="price">{{ product.price }}</p>{% endif %}
+  {% if product.summary != "" %}<p>{{ product.summary | escape }}</p>{% endif %}
+  <div class="page-body">{{ product.description }}</div>
+  {% if product.sold_out %}
+    <p class="notice">{{ texts.sold_out | escape }}</p>
+  {% elsif product.buyable %}
+    {% add_to_cart product, class: "buy" %}
+      <input type="number" name="quantity" value="1" min="1" max="{{ product.max_quantity }}" aria-label="{{ shop.quantity | escape }}" required />
+      <button class="button">{{ shop.add_to_cart | escape }}</button>
+    {% endadd_to_cart %}
+  {% elsif order_form %}
+    <p><a class="button" href="{{ order_form.url }}?about={{ product.name | url_encode }}">{{ texts.order | escape }}</a></p>
+  {% endif %}
+  <p><a href="{{ modules.products.url }}">&larr; {{ texts.back | escape }}</a></p>
+</article>

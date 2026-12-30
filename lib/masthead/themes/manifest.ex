@@ -40,6 +40,10 @@ defmodule Masthead.Themes.Manifest do
       an optional `item_label` for the "Add …" button and a `default` array of
       seed items). Reaches templates as an array of maps, so themes can
       `{% for link in theme.tokens.nav_links %}`.
+    * `form`, `product`, `products` — the site's owner picks one of the site's forms or
+      products, or a list of products: all of them or one category. Reaches templates as
+      the thing itself, nil when nothing is chosen or it is gone. For themes that list
+      the module it belongs to (see below); these have no `default`.
 
   Tokens, page options and post options share one type set: anything a page
   option can declare, a token can declare too. The only difference is what the
@@ -53,7 +57,16 @@ defmodule Masthead.Themes.Manifest do
   `Masthead.Themes.Renderer`). A manifest that omits it is a `"beta"` theme —
   the original render contract, where page options are declared under the
   legacy `"metadata"` key and reach templates as `page.metadata`. A `"v1"` theme
-  declares `page_options`/`post_options` and reads them under those names.
+  declares `page_options`/`post_options` and reads them under those names. A `"v2"`
+  theme is a `"v1"` theme that can show modules.
+
+  ## Modules
+
+  `"modules": ["forms", "products"]` says which modules a `"v2"` theme can
+  show (`Masthead.Themes.Support`). It has to bring their templates, and can declare
+  `form_options`, `product_options` and `service_options`: fields that every form, product or service of a site gets,
+  like `post_options` does for posts. A field with `"module": "products"` is only offered
+  to an owner whose site has that module.
 
   ## Structured data
 
@@ -62,6 +75,8 @@ defmodule Masthead.Themes.Manifest do
   own extra `<script type="application/ld+json">` in `layout.liquid`, or
   replaces it by setting `"structured_data": false` and emitting its own.
   """
+
+  alias Masthead.Themes.Support
 
   # A "field" — a customisation token, a global page option, a post option, or
   # a per-page option on a theme page — is conceptually the same thing: a
@@ -73,12 +88,14 @@ defmodule Masthead.Themes.Manifest do
   # Container fields nest a `fields` list (one level only — their children must
   # be scalar). `object` holds one group; `list` holds a repeatable group.
   @container_field_types ~w(object list)
-  @field_types @scalar_field_types ++ @container_field_types
+  # Fields with which the owner picks something of a module.
+  @module_field_types Support.types()
+  @field_types @scalar_field_types ++ @container_field_types ++ @module_field_types
 
   @slug_re ~r/^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/
   @token_key_re ~r/^[a-z][a-z0-9_]*$/
 
-  @render_versions ~w(beta v1)
+  @render_versions ~w(beta v1 v2)
   @default_render_version "beta"
 
   @enforce_keys [:name, :slug, :version, :tokens]
@@ -92,7 +109,11 @@ defmodule Masthead.Themes.Manifest do
     structured_data: true,
     tokens: [],
     page_options: [],
-    post_options: []
+    post_options: [],
+    modules: [],
+    form_options: [],
+    product_options: [],
+    service_options: []
   ]
 
   # A token *is* a field — same declaration, same types, same validator.
@@ -106,6 +127,8 @@ defmodule Masthead.Themes.Manifest do
           description: String.t() | nil,
           options: [String.t()] | nil,
           category: String.t() | nil,
+          # The module a site needs for this field to be of use.
+          module: String.t() | nil,
           # For `object`/`list` container fields: the nested (scalar) fields and,
           # for lists, the singular item label. nil for scalar fields.
           fields: [option_field()] | nil,
@@ -132,6 +155,10 @@ defmodule Masthead.Themes.Manifest do
           tokens: [token()],
           page_options: [option_field()],
           post_options: [option_field()],
+          modules: [String.t()],
+          form_options: [option_field()],
+          product_options: [option_field()],
+          service_options: [option_field()],
           structured_data: boolean()
         }
 
@@ -168,6 +195,9 @@ defmodule Masthead.Themes.Manifest do
       |> validate_page_options(map)
       |> validate_field_list(map, "post_options")
       |> validate_post_options_version(map)
+      |> validate_modules(map)
+      |> validate_module_options(map)
+      |> validate_module_fields(field_lists(map), render_version(map), modules(map))
 
     case errors do
       [] ->
@@ -177,11 +207,15 @@ defmodule Masthead.Themes.Manifest do
           version: map["version"],
           author: map["author"],
           description: map["description"],
-          render_version: Map.get(map, "render_version") || @default_render_version,
+          render_version: render_version(map),
           structured_data: Map.get(map, "structured_data", true),
           tokens: normalize_fields(Map.get(map, "tokens", [])),
           page_options: normalize_fields(raw_page_options(map)),
-          post_options: normalize_fields(Map.get(map, "post_options", []))
+          post_options: normalize_fields(Map.get(map, "post_options", [])),
+          modules: modules(map),
+          form_options: normalize_fields(Map.get(map, "form_options", [])),
+          product_options: normalize_fields(Map.get(map, "product_options", [])),
+          service_options: normalize_fields(Map.get(map, "service_options", []))
         }
 
         {:ok, manifest}
@@ -366,7 +400,7 @@ defmodule Masthead.Themes.Manifest do
   end
 
   defp validate_post_options_version(errors, map) do
-    beta? = (Map.get(map, "render_version") || @default_render_version) == @default_render_version
+    beta? = render_version(map) == @default_render_version
 
     if beta? and Map.get(map, "post_options", []) != [] do
       ["post_options: requires render_version v1" | errors]
@@ -374,6 +408,79 @@ defmodule Masthead.Themes.Manifest do
       errors
     end
   end
+
+  defp render_version(map), do: Map.get(map, "render_version") || @default_render_version
+
+  # ---- modules ----
+
+  defp modules(map) do
+    case Map.get(map, "modules") do
+      keys when is_list(keys) -> keys
+      _ -> []
+    end
+  end
+
+  defp validate_modules(errors, map) do
+    keys = Map.get(map, "modules", [])
+
+    cond do
+      not is_list(keys) or keys -- Support.keys() != [] ->
+        ["modules: must be a list of #{Enum.join(Support.keys(), ", ")}, each once" | errors]
+
+      keys != [] and render_version(map) != "v2" ->
+        ["modules: requires render_version v2" | errors]
+
+      "ecommerce" in keys and "products" not in keys ->
+        ["modules: ecommerce needs products as well" | errors]
+
+      true ->
+        errors
+    end
+  end
+
+  # `form_options` and the like: a field list, for a theme that lists its module.
+  defp validate_module_options(errors, map),
+    do: Enum.reduce(Support.options(), errors, &validate_module_options(&2, map, &1))
+
+  defp validate_module_options(errors, map, {name, module}) do
+    if Map.get(map, name, []) == [] or module in modules(map),
+      do: validate_field_list(errors, map, name),
+      else: ["#{name}: requires #{module} in modules" | errors]
+  end
+
+  defp field_lists(map) do
+    names = [
+      "tokens",
+      page_options_key(map),
+      "post_options" | Enum.map(Support.options(), &elem(&1, 0))
+    ]
+
+    for name <- names, list = Map.get(map, name), is_list(list), do: {name, list}
+  end
+
+  # A field that is of use with a module only, in a theme that can't show that module.
+  defp validate_module_fields(errors, lists, render_version, modules) do
+    unusable =
+      for {name, fields} <- lists,
+          {field, path} <- with_paths(fields, name),
+          module <- Support.field_modules(field["type"], field["module"]),
+          render_version != "v2" or module not in modules,
+          do: "#{path}: requires render_version v2 and #{module} in modules"
+
+    Enum.reverse(unusable) ++ errors
+  end
+
+  defp with_paths(fields, prefix) when is_list(fields) do
+    fields
+    |> Enum.with_index()
+    |> Enum.filter(fn {field, _index} -> is_map(field) end)
+    |> Enum.flat_map(fn {field, index} ->
+      path = "#{prefix}[#{index}]"
+      [{field, path} | with_paths(field["fields"], path <> ".fields")]
+    end)
+  end
+
+  defp with_paths(_none, _prefix), do: []
 
   defp validate_page_options(errors, map) do
     validate_field_list(errors, map, page_options_key(map))
@@ -426,7 +533,9 @@ defmodule Masthead.Themes.Manifest do
       end
 
     type = Map.get(field, "type")
-    valid_types = if allow_container?, do: @field_types, else: @scalar_field_types
+
+    valid_types =
+      if allow_container?, do: @field_types, else: @field_types -- @container_field_types
 
     errors =
       cond do
@@ -444,6 +553,9 @@ defmodule Masthead.Themes.Manifest do
     cond do
       type in @container_field_types ->
         validate_container_fields(errors, field, prefix)
+
+      type in @module_field_types ->
+        errors
 
       # A scalar's default is required; its shape is coerced at read time, so any
       # JSON-serializable value is accepted here.
@@ -489,6 +601,7 @@ defmodule Masthead.Themes.Manifest do
         description: field["description"],
         options: field["options"],
         category: field["category"],
+        module: field["module"] || Support.module_for_type(field["type"]),
         item_label: field["item_label"],
         fields: normalize_nested(field["fields"])
       }
@@ -504,25 +617,28 @@ defmodule Masthead.Themes.Manifest do
   Parse a theme page's sidecar config from a JSON-encoded binary. A page config
   is `{"label"?, "description"?, "page_options"?: [field, ...]}` — no version.
   The fields reuse the same validation as manifest tokens and options; a beta
-  theme's config declares them under the legacy `"metadata"` key.
+  theme's config declares them under the legacy `"metadata"` key. The theme's `manifest`
+  says which modules those fields can be about.
   """
-  @spec parse_page_config(String.t()) :: {:ok, page_config()} | {:error, [String.t()]}
-  def parse_page_config(json) when is_binary(json) do
+  @spec parse_page_config(String.t(), t() | nil) ::
+          {:ok, page_config()} | {:error, [String.t()]}
+  def parse_page_config(json, manifest \\ nil) when is_binary(json) do
     case Jason.decode(json) do
-      {:ok, map} when is_map(map) -> from_page_map(map)
+      {:ok, map} when is_map(map) -> from_page_map(map, manifest)
       {:ok, _} -> {:error, ["page config must be a JSON object"]}
       {:error, %Jason.DecodeError{} = e} -> {:error, ["invalid JSON: " <> Exception.message(e)]}
     end
   end
 
   @doc "Build a page config from an already-decoded map."
-  @spec from_page_map(map()) :: {:ok, page_config()} | {:error, [String.t()]}
-  def from_page_map(map) when is_map(map) do
+  @spec from_page_map(map(), t() | nil) :: {:ok, page_config()} | {:error, [String.t()]}
+  def from_page_map(map, manifest \\ nil) when is_map(map) do
     errors =
       []
       |> optional_string(map, "label", 0, 100)
       |> optional_string(map, "description", 0, 500)
       |> validate_page_options(map)
+      |> validate_page_modules(map, manifest)
 
     case errors do
       [] ->
@@ -537,6 +653,16 @@ defmodule Masthead.Themes.Manifest do
         {:error, Enum.reverse(errs)}
     end
   end
+
+  defp validate_page_modules(errors, map, nil),
+    do: validate_module_fields(errors, page_field_lists(map), @default_render_version, [])
+
+  defp validate_page_modules(errors, map, manifest) do
+    lists = page_field_lists(map)
+    validate_module_fields(errors, lists, manifest.render_version, manifest.modules)
+  end
+
+  defp page_field_lists(map), do: [{page_options_key(map), raw_page_options(map)}]
 
   @doc """
   Serialize a page config to a string-keyed map for DB persistence (mirrors the
@@ -562,13 +688,17 @@ defmodule Masthead.Themes.Manifest do
   `Map.from_struct/1`) — plus the legacy `"metadata"` key that beta themes use
   for their page options.
   """
-  @spec option_fields(map() | nil, :page_options | :post_options) :: list()
+  @spec option_fields(
+          map() | nil,
+          :page_options | :post_options | :form_options | :product_options | :service_options
+        ) ::
+          list()
   def option_fields(%{} = map, :page_options) do
     get_either(map, :page_options) || get_either(map, :metadata) || []
   end
 
-  def option_fields(%{} = map, :post_options) do
-    get_either(map, :post_options) || []
+  def option_fields(%{} = map, kind) do
+    get_either(map, kind) || []
   end
 
   def option_fields(_map, _kind), do: []
@@ -588,6 +718,7 @@ defmodule Masthead.Themes.Manifest do
       "description" => f.description,
       "options" => f.options,
       "category" => f.category,
+      "module" => Map.get(f, :module),
       "item_label" => Map.get(f, :item_label),
       "fields" => if(is_list(nested), do: Enum.map(nested, &field_to_map/1))
     }

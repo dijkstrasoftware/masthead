@@ -262,8 +262,8 @@ defmodule MastheadWeb.BookingsTest do
       Content.create_page(site.id, %{
         "title" => "Visit",
         "slug" => "visit",
-        "body" => "[booking]",
-        "format" => "markdown",
+        "body" => "Hi",
+        "page_options" => %{"services" => "true"},
         "published" => true
       })
 

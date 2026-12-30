@@ -38,6 +38,7 @@ defmodule MastheadWeb.AdminLive.SiteDashboard do
     ~H"""
     <.shell
       title={@site.name}
+      lede={@site.description}
       site={@site}
       current_user={@current_user}
       action_count={@action_count}
@@ -76,16 +77,22 @@ defmodule MastheadWeb.AdminLive.SiteDashboard do
         <.link navigate={~p"/#{@site.slug}/posts/new"} class="btn btn-primary">+ New post</.link>
       </div>
 
-      <ul :if={@posts != []} class="recent-list">
-        <li :for={p <- Enum.take(@posts, 5)}>
-          <.link navigate={~p"/#{@site.slug}/posts/#{p.id}/edit"}>
-            <strong>{p.title}</strong>
+      <.rows :if={@posts != []}>
+        <.row
+          :for={p <- Enum.take(@posts, 5)}
+          id={"post-#{p.id}"}
+          title={p.title}
+          navigate={~p"/#{@site.slug}/posts/#{p.id}/edit"}
+        >
+          <span>/posts/{p.slug}</span>
+          <:meta>
             <span class={"pill pill-" <> if(p.published, do: "live", else: "draft")}>
               {if p.published, do: "Published", else: "Draft"}
             </span>
-          </.link>
-        </li>
-      </ul>
+            <.relative_time at={p.updated_at} />
+          </:meta>
+        </.row>
+      </.rows>
 
       <p :if={length(@posts) > 5} style="margin-top: 0.75rem;">
         <.link navigate={~p"/#{@site.slug}/posts"}>See all posts &rarr;</.link>

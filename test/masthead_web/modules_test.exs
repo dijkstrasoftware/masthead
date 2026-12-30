@@ -6,7 +6,6 @@ defmodule MastheadWeb.ModulesTest do
 
   alias Masthead.{Accounts, Content, Forms, Licenses, Modules, Products, Repo, Sites}
   alias Masthead.CLI.{Instructions, Tools}
-  alias MastheadWeb.ModuleContent
 
   setup %{conn: conn} do
     Masthead.Themes.Seed.run()
@@ -82,6 +81,10 @@ defmodule MastheadWeb.ModulesTest do
     page
   end
 
+  # The Default theme's `form` and `products` page options.
+  defp with_form(form), do: %{"page_options" => %{"form" => to_string(form.id)}}
+  defp with_products_of(choice), do: %{"page_options" => %{"products" => choice}}
+
   defp token(form, age \\ 10) do
     shown = System.system_time(:second) - age
     Phoenix.Token.sign(MastheadWeb.Endpoint, "module-form", {form.id, shown})
@@ -99,8 +102,8 @@ defmodule MastheadWeb.ModulesTest do
       Map.merge(with_forms(context), with_products(context))
     end
 
-    test "nothing of it shows", %{conn: conn, site: site} do
-      page(site, %{"body" => "Hi [form:contact]"})
+    test "nothing of it shows", %{conn: conn, site: site, form: form} do
+      page(site, with_form(form))
       System.delete_env("FEATURES")
 
       {:ok, _view, html} = live(conn, ~p"/#{site.slug}")
@@ -114,7 +117,7 @@ defmodule MastheadWeb.ModulesTest do
       assert visit(site, "/products").status == 404
       assert visit(site, "/products/lemon-cake").status == 404
       assert visit(site, "/forms/contact").status == 404
-      assert html_response(visit(site, "/about"), 200) =~ "[form:contact]"
+      refute html_response(visit(site, "/about"), 200) =~ "<form"
       refute Enum.any?(Tools.definitions(), &(&1.name == "list_modules"))
     end
   end
@@ -203,7 +206,7 @@ defmodule MastheadWeb.ModulesTest do
 
     test "show their messages when their row is clicked", %{conn: conn, site: site, form: form} do
       {:ok, view, _html} = live(conn, ~p"/#{site.slug}/forms")
-      view |> element("tr#form-#{form.id}") |> render_click()
+      view |> element("#form-#{form.id} a.row-title") |> render_click()
       assert_redirect(view, "/#{site.slug}/forms/#{form.id}/messages")
     end
 
@@ -216,32 +219,24 @@ defmodule MastheadWeb.ModulesTest do
       assert html =~ "another form has this address"
     end
 
-    test "show up in pages, Markdown and Liquid, and can't inject either", %{site: site} do
-      page(site, %{"body" => "# Hi\n\n[form:contact]\n\nMail [form:nope] us"})
+    test "show up on a page that picks them, and can't inject", %{site: site, form: form} do
+      page(site, with_form(form))
       html = html_response(visit(site, "/about"), 200)
-      assert html =~ ~s(action="/forms/contact")
+      assert html =~ ~s(<form method="post" action="/forms/contact" class="form">)
       assert html =~ "Apple &lt;b&gt;"
-      refute html =~ "[form:"
-
-      page(site, %{
-        "slug" => "liquid",
-        "format" => "html",
-        "body" => "<div>{{ site.name }} [form:contact]</div>"
-      })
-
-      html = html_response(visit(site, "/liquid"), 200)
-      assert html =~ "<div>Bakery"
-      assert html =~ ~s(action="/forms/contact")
-      assert html =~ "News &#123;{ site.name }}"
+      assert html =~ "News {{ site.name }}"
     end
 
-    test "disappear from pages when the module is off", %{site: site} do
-      page(site, %{"body" => "Hi [form:contact]"})
+    test "disappear from pages when the module is off or they are gone", %{site: site, form: form} do
+      page(site, with_form(form))
       Modules.remove_free(site, "forms")
-      html = html_response(visit(site, "/about"), 200)
-      refute html =~ "form:contact"
-      refute html =~ "<form class=\"mh"
+      refute html_response(visit(site, "/about"), 200) =~ "<form"
       assert visit(site, "/forms/contact").status == 404
+
+      Modules.add_free(site, "forms")
+      assert html_response(visit(site, "/about"), 200) =~ "<form"
+      Forms.delete_form(form)
+      refute html_response(visit(site, "/about"), 200) =~ "<form"
     end
 
     test "take a message in and mail it", %{site: site, form: form, conn: conn, user: user} do
@@ -268,7 +263,7 @@ defmodule MastheadWeb.ModulesTest do
       assert html =~ "Ann &lt;script&gt;"
       # Seeing it in the list doesn't count as reading it.
       assert [%{read_at: nil, id: id}] = Forms.list_messages(form)
-      view |> element("tr#message-#{id}") |> render_click()
+      view |> element("#message-#{id} a.row-title") |> render_click()
       assert_redirect(view, "/#{site.slug}/forms/#{form.id}/messages/#{id}")
     end
 
@@ -285,6 +280,8 @@ defmodule MastheadWeb.ModulesTest do
       assert has_element?(view, ~s(a[href="mailto:ann@example.com?subject=Re%3A%20Contact"]))
       assert has_element?(view, ~s(a[href="#{path}/#{first.id}"]), "Older")
       assert has_element?(view, ~s(a[href="#{path}/#{third.id}"]), "Newer")
+      assert has_element?(view, ~s(.breadcrumbs a[href="/#{site.slug}/forms"]), "Forms")
+      assert has_element?(view, ~s(.breadcrumbs a[href="#{path}"]), form.name)
 
       read = for %{read_at: %DateTime{}, id: id} <- Forms.list_messages(form), do: id
       assert read == [second.id]
@@ -294,33 +291,22 @@ defmodule MastheadWeb.ModulesTest do
       assert Enum.map(Forms.list_messages(form), & &1.id) == [third.id, first.id]
     end
 
-    test "are inserted from the page and post editor", %{conn: conn, site: site} do
+    test "are picked in the page editor, while the module is on", %{
+      conn: conn,
+      site: site,
+      form: form
+    } do
       page = page(site, %{"body" => "Hi"})
-
-      {:ok, post} =
-        Content.create_post(site.id, %{"title" => "News", "slug" => "news", "body" => "Hi"})
-
-      for {path, entity} <- [{"pages/#{page.id}", "page"}, {"posts/#{post.id}", "post"}] do
-        {:ok, view, _html} = live(conn, "/#{site.slug}/#{path}/edit")
-        view |> element("##{entity}-form-picker button", "Insert form") |> render_click()
-        view |> element("##{entity}-form-picker button", "Contact") |> render_click()
-
-        editor = "#{entity}-body-editor-markdown"
-        assert has_element?(view, "##{editor}")
-
-        assert_push_event(view, "editor_insert", %{
-          id: ^editor,
-          text: "[form:contact]",
-          block: true
-        })
-
-        refute has_element?(view, "##{entity}-form-picker .dialog")
-      end
+      path = "/#{site.slug}/pages/#{page.id}/edit"
+      {:ok, view, _html} = live(conn, path)
+      render_click(view, "goto_step", %{"step" => "3"})
+      select = ~s(select[name="page[page_options][form]"])
+      assert has_element?(view, "#{select} option[value='#{form.id}']", "Contact")
 
       Modules.remove_free(site, "forms")
-      {:ok, view, _html} = live(conn, "/#{site.slug}/pages/#{page.id}/edit")
-      assert has_element?(view, "button", "Insert image")
-      refute has_element?(view, "button", "Insert form")
+      {:ok, view, _html} = live(conn, path)
+      render_click(view, "goto_step", %{"step" => "3"})
+      refute has_element?(view, select)
     end
 
     test "don't open a message of another form", %{conn: conn, site: site, form: form} do
@@ -404,7 +390,7 @@ defmodule MastheadWeb.ModulesTest do
       assert html =~ "Lemon cake"
       assert html =~ "€12.50"
       refute html =~ "Secret"
-      assert html =~ ~r/href="\/products"[^>]*>\s*Products/
+      assert html =~ ~s(<li><a href="/products">Products</a></li>)
 
       html = html_response(visit(site, "/products?category=Bread"), 200)
       refute html =~ "Lemon cake"
@@ -417,7 +403,7 @@ defmodule MastheadWeb.ModulesTest do
     end
 
     test "can be put on a page, per category", %{site: site} do
-      page(site, %{"body" => "[products:cakes]"})
+      page(site, with_products_of("category:Cakes"))
       html = html_response(visit(site, "/about"), 200)
       assert html =~ "Lemon cake"
       refute html =~ "Rye"
@@ -433,7 +419,9 @@ defmodule MastheadWeb.ModulesTest do
 
     test "are ordered through a form", %{site: site} = context do
       with_forms(context)
-      Products.update_settings(site, %{"order_form" => "contact"})
+      form = Forms.get_form_by_slug(site.id, "contact")
+      tokens = %{"order_form" => to_string(form.id)}
+      {:ok, site} = Sites.update_settings(site, %{"theme_tokens" => tokens})
       html = html_response(visit(site, "/products/lemon-cake"), 200)
       assert html =~ "/forms/contact?about=Lemon+cake"
 
@@ -456,17 +444,17 @@ defmodule MastheadWeb.ModulesTest do
       {:ok, view, _html} = live(conn, ~p"/#{site.slug}/products")
 
       view
-      |> form("#catalogue-settings", settings: %{title: "Shop", currency: "GBP"})
+      |> form("#catalogue-settings", settings: %{currency: "GBP"})
       |> render_submit()
 
-      assert %{"title" => "Shop", "currency" => "GBP"} = Products.settings(site)
+      assert %{"currency" => "GBP"} = Products.settings(site)
       view |> element("#product-#{cake.id} button", "Delete") |> render_click()
       refute Products.get_product_by_slug(site.id, "lemon-cake")
     end
 
     test "open from their row", %{conn: conn, site: site, cake: cake} do
       {:ok, view, _html} = live(conn, ~p"/#{site.slug}/products")
-      view |> element("tr#product-#{cake.id}") |> render_click()
+      view |> element("#product-#{cake.id} a.row-title") |> render_click()
       assert_redirect(view, "/#{site.slug}/products/#{cake.id}/edit")
     end
 
@@ -480,12 +468,6 @@ defmodule MastheadWeb.ModulesTest do
     end
   end
 
-  test "a page without embeds is left as it is", %{site: site} do
-    for body <- ["plain", "[products", "a [form] b", "[form:]"] do
-      assert ModuleContent.embed(body, site, :html) == body
-    end
-  end
-
   # ---- the CLI ----
 
   test "an agent builds forms and products, once a person added them", %{site: site, user: user} do
@@ -496,7 +478,7 @@ defmodule MastheadWeb.ModulesTest do
     Modules.add_free(site, "forms")
     Modules.gift(site, "products", 12)
 
-    assert {:ok, %{embed: "[form:contact]"}} = call.("create_form", contact())
+    assert {:ok, %{path: "/forms/contact"}} = call.("create_form", contact())
 
     fields = [%{"label" => "Fine"}, %{"type" => "colour"}]
     assert {:error, message} = call.("update_form", %{"form" => "contact", "fields" => fields})
@@ -505,7 +487,6 @@ defmodule MastheadWeb.ModulesTest do
 
     empty = %{"name" => "Empty", "fields" => []}
     assert {:error, "fields: add at least one field"} = call.("create_form", empty)
-    assert {:error, "title: " <> _} = call.("update_catalogue", %{"title" => %{"a" => 1}})
 
     assert {:ok, %{intro: "Hello"}} =
              call.("update_form", %{"form" => "contact", "intro" => "Hello"})
@@ -518,10 +499,8 @@ defmodule MastheadWeb.ModulesTest do
 
     assert {:error, "product: there is no" <> _} = call.("delete_product", %{"product" => "nope"})
     assert {:ok, %{deleted: "bun"}} = call.("delete_product", %{"product" => "bun"})
-    assert {:error, "order_form: " <> _} = call.("update_catalogue", %{"order_form" => "nope"})
     assert {:error, "currency: " <> _} = call.("update_catalogue", %{"currency" => "XXX"})
-    changes = %{"order_form" => "contact", "title" => "Menu"}
-    assert {:ok, %{"title" => "Menu", "currency" => "EUR"}} = call.("update_catalogue", changes)
+    assert {:ok, %{"currency" => "GBP"}} = call.("update_catalogue", %{"currency" => "GBP"})
 
     form = Forms.get_form_by_slug(site.id, "contact")
     {:ok, _message} = Forms.submit(site, form, answers(form))

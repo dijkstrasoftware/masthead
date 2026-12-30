@@ -16,6 +16,7 @@ defmodule Masthead.Modules do
   alias Masthead.Accounts.UserNotifier
   alias Masthead.Modules.{Event, SiteModule}
   alias Masthead.Sites.Site
+  alias Masthead.Themes.Support
 
   # `monthly` is in cents, and nil for a free module. A year costs ten months.
   # `available` names the feature a module is behind until it is ready for everyone.
@@ -25,7 +26,7 @@ defmodule Masthead.Modules do
       name: "Forms",
       summary: "Contact, quote and order forms",
       description:
-        "Build forms and put them on any page. Messages arrive here and in your inbox. " <>
+        "Build forms and pick them in your pages and theme. Messages arrive here and in your inbox. " <>
           "50 messages a month, or unlimited with a site license.",
       monthly: nil,
       available: true
@@ -147,10 +148,13 @@ defmodule Masthead.Modules do
 
   @doc "Adds a free module. Paid ones go through `Masthead.Billing.buy/4`."
   def add_free(%Site{} = site, key) when key in @free do
-    if for_sale?(key),
-      do: {:ok, change(site, key, %{status: "active", expires_at: nil})},
-      else: {:error, "This module isn't available."}
+    with :ok <- check_for_sale(key),
+         :ok <- Support.check_module(site, key),
+         do: {:ok, change(site, key, %{status: "active", expires_at: nil})}
   end
+
+  defp check_for_sale(key),
+    do: if(for_sale?(key), do: :ok, else: {:error, "This module isn't available."})
 
   def remove_free(%Site{} = site, key) when key in @free,
     do: {:ok, change(site, key, %{status: "canceled"})}
@@ -162,12 +166,15 @@ defmodule Masthead.Modules do
   Gives a site a paid module for `months`, on top of what it has left. No payment.
 
   `{:error, :subscribed}` while the site pays for the module: the next renewal
-  would overwrite the gift.
+  would overwrite the gift. `{:error, reason}` when the site's theme doesn't support it.
   """
   def gift(%Site{} = site, key, months)
       when key in @keys and key not in @free and is_integer(months) and months > 0 do
     row = fetch(site, key)
-    if subscribed?(row), do: {:error, :subscribed}, else: {:ok, extend(site, key, row, months)}
+
+    with :ok <- if(subscribed?(row), do: {:error, :subscribed}, else: :ok),
+         :ok <- Support.check_module(site, key),
+         do: {:ok, extend(site, key, row, months)}
   end
 
   @doc "Whether the module is a line on a subscription that still bills or runs."

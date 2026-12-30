@@ -36,7 +36,7 @@ defmodule MastheadWeb.AdminLive.PostForm do
       end
 
     theme_manifest = Themes.manifest_for_site(socket.assigns.site)
-    post_option_fields = extract_post_option_fields(theme_manifest)
+    post_option_fields = extract_post_option_fields(theme_manifest, socket.assigns.site)
     draft = update_post_options(draft, &SettingsFields.hydrate(&1, post_option_fields))
 
     {:ok,
@@ -51,7 +51,7 @@ defmodule MastheadWeb.AdminLive.PostForm do
        external_change: nil,
        theme_manifest: theme_manifest,
        post_option_fields: post_option_fields,
-       has_post_options?: post_option_fields != [],
+       has_post_options?: SettingsFields.any_visible?(post_option_fields),
        site_uploads: Uploads.list_uploads(socket.assigns.site.id),
        containers: SettingsFields.containers(),
        tags: Content.list_tags(socket.assigns.site.id)
@@ -70,10 +70,10 @@ defmodule MastheadWeb.AdminLive.PostForm do
 
   defp maybe_allow_import(socket), do: socket
 
-  defp extract_post_option_fields(manifest) do
+  defp extract_post_option_fields(manifest, site) do
     manifest
     |> Manifest.option_fields(:post_options)
-    |> SettingsFields.normalize_fields()
+    |> SettingsFields.fields_for(site)
   end
 
   # ---- Step navigation ----
@@ -555,7 +555,9 @@ defmodule MastheadWeb.AdminLive.PostForm do
   def render(assigns) do
     ~H"""
     <.shell
-      title={@page_title}
+      title={if @post, do: @post.title, else: @page_title}
+      width={:full}
+      parents={[{"Posts", ~p"/#{@site.slug}/posts"}]}
       site={@site}
       current_user={@current_user}
       action_count={@action_count}
@@ -870,8 +872,21 @@ defmodule MastheadWeb.AdminLive.PostForm do
       />
     </div>
 
-    <div class="wizard-footer">
+    <div class="save-bar editor-bar">
       <button type="button" phx-click="back" class="btn">&larr; Back</button>
+      <button :if={@editing} type="submit" form="content-form" class="btn btn-primary">
+        Save changes
+      </button>
+      <button
+        :if={not @editing}
+        type="submit"
+        form="content-form"
+        name="action"
+        value="draft"
+        class="btn btn-primary"
+      >
+        Save as draft
+      </button>
     </div>
     """
   end

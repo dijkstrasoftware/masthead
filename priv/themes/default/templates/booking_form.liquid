@@ -1,0 +1,19 @@
+{% assign texts = theme.tokens.booking_texts %}
+<h1>{{ page.title | escape }}</h1>
+<p><strong>{{ booking.at.weekday | escape }} {{ booking.at.day }} {{ booking.at.month | escape }} {{ booking.at.year }}, {{ booking.at.time }}</strong> <br /><a href="{{ booking.change_url }}">{{ texts.change | escape }}</a></p>
+{% book booking, class: "form" %}
+  {% if booking.error %}<p class="notice notice-error" role="alert">{{ booking.error | escape }}</p>{% endif %}
+  {% for field in booking.fields %}
+    <div class="field">
+      <label for="{{ field.id }}">{{ field.label | escape }}{% if field.required %}<span aria-hidden="true"> *</span>{% endif %}</label>
+      {% if field.type == "textarea" %}
+        <textarea id="{{ field.id }}" name="{{ field.name }}" rows="4" maxlength="2000">
+{{ field.value | escape }}</textarea>
+      {% else %}
+        <input type="{{ field.type }}" id="{{ field.id }}" name="{{ field.name }}" value="{{ field.value | escape }}" maxlength="200" autocomplete="{% if field.name == "phone" %}tel{% else %}{{ field.name }}{% endif %}"{% if field.required %} required{% endif %} />
+      {% endif %}
+      {% if field.error %}<p class="field-error">{{ field.error | escape }}</p>{% endif %}
+    </div>
+  {% endfor %}
+  <button class="button">{{ texts.book | escape }}</button>
+{% endbook %}

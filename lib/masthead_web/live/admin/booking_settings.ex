@@ -5,8 +5,10 @@ defmodule MastheadWeb.AdminLive.BookingSettings do
   on_mount {MastheadWeb.AdminLive.Hooks, {:module_on, "bookings"}}
 
   import MastheadWeb.AdminLive.Components
+  import MastheadWeb.AdminLive.ThemeOptions, only: [theme_options: 1, theme_options_picker: 1]
   alias Masthead.Bookings
   alias Masthead.Bookings.Service
+  alias MastheadWeb.AdminLive.ThemeOptions
 
   @impl true
   def mount(_params, _session, socket) do
@@ -27,12 +29,17 @@ defmodule MastheadWeb.AdminLive.BookingSettings do
     assign(socket, services: Bookings.list_services(site.id), missing: Bookings.missing(site))
   end
 
-  defp edit(socket, service),
-    do:
-      assign(socket,
-        editing: service,
-        form: service && to_form(Bookings.change_service(service), as: :service)
-      )
+  defp edit(socket, nil), do: assign(socket, editing: nil, form: nil)
+
+  defp edit(socket, service) do
+    socket
+    |> assign(editing: service)
+    |> assign_form(Bookings.change_service(service))
+    |> ThemeOptions.init(:service_options, service.service_options)
+  end
+
+  defp assign_form(socket, changeset),
+    do: assign(socket, form: to_form(changeset, as: :service))
 
   # ---- services ----
 
@@ -43,14 +50,22 @@ defmodule MastheadWeb.AdminLive.BookingSettings do
   def handle_event("edit", %{"id" => id}, socket),
     do: {:noreply, edit(socket, Bookings.get_service(socket.assigns.site.id, id))}
 
+  def handle_event("type_service", %{"service" => params}, socket) do
+    changeset = Bookings.change_service(socket.assigns.editing, params)
+    {:noreply, socket |> ThemeOptions.merge(params["service_options"]) |> assign_form(changeset)}
+  end
+
   def handle_event("save_service", %{"service" => params}, socket) do
+    socket = ThemeOptions.merge(socket, params["service_options"])
+    params = Map.put(params, "service_options", ThemeOptions.values(socket))
+
     case save(socket.assigns.site, socket.assigns.editing, params) do
       {:ok, service} ->
         {:noreply,
          socket |> edit(nil) |> reload() |> put_flash(:info, "#{service.name} is saved.")}
 
       {:error, changeset} ->
-        {:noreply, assign(socket, form: to_form(changeset, as: :service))}
+        {:noreply, assign_form(socket, changeset)}
     end
   end
 
@@ -66,7 +81,6 @@ defmodule MastheadWeb.AdminLive.BookingSettings do
   def handle_event("save_settings", %{"settings" => params}, socket) do
     params =
       Map.merge(params, %{
-        "show_in_nav" => params["show_in_nav"] == "true",
         "notice_hours" => number(params["notice_hours"]),
         "days_ahead" => number(params["days_ahead"]),
         "days_off" => String.split(params["days_off"] || "", ~r/[\s,]+/, trim: true)
@@ -115,6 +129,9 @@ defmodule MastheadWeb.AdminLive.BookingSettings do
     ~H"""
     <.shell
       title="Services and hours"
+      lede="What can be booked, and when."
+      parents={[{"Bookings", ~p"/#{@site.slug}/bookings"}]}
+      width={:narrow}
       site={@site}
       current_user={@current_user}
       action_count={@action_count}
@@ -122,10 +139,6 @@ defmodule MastheadWeb.AdminLive.BookingSettings do
       flash={@flash}
       active={:bookings}
     >
-      <:actions>
-        <.link navigate={~p"/#{@site.slug}/bookings"} class="btn">All appointments</.link>
-      </:actions>
-
       <div :if={@missing != []} class="module-notice" id="bookings-missing">
         <strong>Before visitors can book:</strong>
         <ul>
@@ -133,38 +146,46 @@ defmodule MastheadWeb.AdminLive.BookingSettings do
         </ul>
       </div>
       <p :if={@missing == []} class="module-notice module-notice-good" id="bookings-open">
-        Visitors can book at /book. Put <code>[booking]</code> on any page to show it there too.
+        Visitors can book at /book. Your theme can show it on other pages too, in their settings.
       </p>
+      <.theme_notice site={@site} key="bookings" />
 
       <div class="form settings-form">
-        <section class="settings-section">
+        <section class="settings-section service-list">
           <header class="settings-section-head">
             <h2>Services</h2>
             <p>What can be booked. There is one agenda, so appointments never overlap.</p>
           </header>
-          <div class="settings-fields">
-            <ul :if={@services != []} class="manage-list">
-              <li :for={service <- @services} class="manage-row" id={"service-#{service.id}"}>
-                <span class="service-name">
-                  <strong>{service.name}</strong> <span class="muted">{service.minutes} minutes</span>
-                </span>
-                <span class="row-actions">
-                  <button type="button" class="btn btn-sm" phx-click="edit" phx-value-id={service.id}>
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-danger btn-sm"
-                    phx-click="delete"
-                    phx-value-id={service.id}
-                    data-confirm={"Delete #{service.name}? Appointments that were made stay."}
-                  >
-                    Delete
-                  </button>
-                </span>
-              </li>
-            </ul>
-            <form :if={@editing} id="service-form" phx-submit="save_service" class="service-form">
+          <.rows :if={@services != []}>
+            <.row
+              :for={service <- @services}
+              id={"service-#{service.id}"}
+              title={service.name}
+            >
+              <span>{service.minutes} minutes</span>
+              <span :if={service.description != ""}>{service.description}</span>
+              <:menu>
+                <button type="button" phx-click="edit" phx-value-id={service.id}>Edit</button>
+                <button
+                  type="button"
+                  class="is-danger"
+                  phx-click="delete"
+                  phx-value-id={service.id}
+                  data-confirm={"Delete #{service.name}? Appointments that were made stay."}
+                >
+                  Delete
+                </button>
+              </:menu>
+            </.row>
+          </.rows>
+          <form
+            :if={@editing}
+            id="service-form"
+            phx-change="type_service"
+            phx-submit="save_service"
+            class="service-form"
+          >
+            <div class="settings-fields">
               <label>
                 Name
                 <input
@@ -190,15 +211,16 @@ defmodule MastheadWeb.AdminLive.BookingSettings do
                   maxlength="500"
                 />
               </label>
-              <div class="row-actions">
-                <button type="submit" class="btn btn-primary btn-sm">Save service</button>
-                <button type="button" class="btn btn-sm" phx-click="close">Cancel</button>
-              </div>
-            </form>
-            <div :if={@editing == nil}>
-              <button type="button" class="btn" phx-click="new">+ New service</button>
             </div>
-          </div>
+            <.theme_options options={@theme_options} prefix="service[service_options]" />
+            <div class="row-actions">
+              <button type="submit" class="btn btn-primary btn-sm">Save service</button>
+              <button type="button" class="btn btn-sm" phx-click="close">Cancel</button>
+            </div>
+          </form>
+          <button :if={@editing == nil} type="button" class="btn" phx-click="new">
+            + New service
+          </button>
         </section>
       </div>
 
@@ -263,33 +285,23 @@ defmodule MastheadWeb.AdminLive.BookingSettings do
         </section>
         <section class="settings-section">
           <header class="settings-section-head">
-            <h2>Your site</h2>
-            <p>How visitors find it, and reach you.</p>
+            <h2>Customers</h2>
+            <p>How they reach you.</p>
           </header>
           <div class="settings-fields">
-            <label>
-              Title
-              <input type="text" name="settings[title]" value={@typed["title"]} maxlength="60" />
-            </label>
-            <label class="check-line">
-              <input
-                type="checkbox"
-                name="settings[show_in_nav]"
-                value="true"
-                checked={@typed["show_in_nav"]}
-              /> Show in the site's menu
-            </label>
             <label>
               Your email address <input type="text" name="settings[email]" value={@typed["email"]} />
               <small>Customers see it, and their answers to emails go there.</small>
               <.error message={@errors["email"]} />
             </label>
-            <div>
-              <button type="submit" class="btn btn-primary" data-shortcut="save">Save</button>
-            </div>
           </div>
         </section>
+
+        <div class="save-bar">
+          <button type="submit" class="btn btn-primary" data-shortcut="save">Save</button>
+        </div>
       </form>
+      <.theme_options_picker site={@site} />
     </.shell>
     """
   end

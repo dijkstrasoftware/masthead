@@ -74,6 +74,7 @@ defmodule MastheadWeb.AdminLive.BookingIndex do
     ~H"""
     <.shell
       title="Bookings"
+      lede="Who comes when. You also get an email for each appointment."
       site={@site}
       current_user={@current_user}
       action_count={@action_count}
@@ -91,6 +92,7 @@ defmodule MastheadWeb.AdminLive.BookingIndex do
         Bookings is off, so nobody can make an appointment.
         <.link navigate={~p"/#{@site.slug}/modules"}>Turn it on under Modules</.link>
       </p>
+      <.theme_notice :if={@on?} site={@site} key="bookings" />
       <p :if={@on? and @missing != []} class="module-notice">
         Visitors can't book yet.
         <.link navigate={~p"/#{@site.slug}/bookings/settings"}>See what is left to do</.link>
@@ -118,47 +120,51 @@ defmodule MastheadWeb.AdminLive.BookingIndex do
 
       <section :for={bookings <- @days} class="agenda-day">
         <h2 class="section-heading">{day(bookings)}</h2>
-        <article :for={booking <- bookings} id={"booking-#{booking.id}"} class="agenda-item">
-          <p class="agenda-time">{span(booking)}</p>
-          <div class="agenda-what">
-            <p>
-              <strong>{booking.name}</strong>, {booking.service_name}
-              <span :if={booking.status == "canceled"} class="pill pill-danger">Cancelled</span>
-            </p>
-            <p class="muted">
-              <a href={mailto(booking.email)}>{booking.email}</a>
-              <span :if={booking.phone != ""}>· {booking.phone}</span>
-            </p>
+        <.rows>
+          <.row
+            :for={booking <- bookings}
+            id={"booking-#{booking.id}"}
+            title={booking.name}
+            class="agenda-row"
+          >
+            <:media><span class="agenda-time">{span(booking)}</span></:media>
+            <span>{booking.service_name}</span>
+            <a href={mailto(booking.email)}>{booking.email}</a>
+            <span :if={booking.phone != ""}>{booking.phone}</span>
             <p :if={booking.note != ""} class="agenda-note" phx-no-format>{booking.note}</p>
-          </div>
-          <button
-            :if={Bookings.upcoming?(booking)}
-            type="button"
-            class="btn btn-sm"
-            phx-click="cancel"
-            phx-value-id={booking.id}
-            phx-disable-with="One moment…"
-            data-confirm={"Cancel the appointment with #{booking.name}? They get an email."}
-          >
-            Cancel
-          </button>
-          <button
-            :if={not Bookings.upcoming?(booking)}
-            type="button"
-            class="btn btn-danger btn-sm"
-            phx-click="delete"
-            phx-value-id={booking.id}
-            data-confirm="Delete this appointment and the customer's details?"
-          >
-            Delete
-          </button>
-        </article>
+            <:meta :if={booking.status == "canceled"}>
+              <span class="pill pill-danger">Cancelled</span>
+            </:meta>
+            <:menu>
+              <button
+                :if={Bookings.upcoming?(booking)}
+                type="button"
+                class="is-danger"
+                phx-click="cancel"
+                phx-value-id={booking.id}
+                data-confirm={"Cancel the appointment with #{booking.name}? They get an email."}
+              >
+                Cancel appointment
+              </button>
+              <button
+                :if={not Bookings.upcoming?(booking)}
+                type="button"
+                class="is-danger"
+                phx-click="delete"
+                phx-value-id={booking.id}
+                data-confirm="Delete this appointment and the customer's details?"
+              >
+                Delete
+              </button>
+            </:menu>
+          </.row>
+        </.rows>
       </section>
 
       <div :if={@bookings == []} class="empty-state">
         <h2>{if @which == :past, do: "Nothing here yet", else: "No appointments yet"}</h2>
         <p :if={@which == :upcoming}>
-          Visitors book at /book on your site. You get an email for each appointment.
+          Visitors book at /book on your site.
         </p>
       </div>
     </.shell>

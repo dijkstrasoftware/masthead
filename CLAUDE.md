@@ -28,7 +28,8 @@ as a single Phoenix/OTP release.
 - **Renderers are versioned and frozen.** A manifest's `render_version`
   picks the renderer: absent or `"beta"` → `Themes.Renderer.Beta` (page
   settings declared as `metadata`, read as `page.metadata`); `"v1"` →
-  `Themes.Renderer.V1` (`page.page_options` + `post.post_options`).
+  `Themes.Renderer.V1` (`page.page_options` + `post.post_options`); `"v2"` →
+  `Themes.Renderer.V2` (V1 plus modules, not live yet, so it may still change).
   `Themes.Renderer` itself is only a façade that resolves the theme and
   dispatches. **Never edit a shipped version to change output** — copy it
   to the next version and add the name to `Manifest`'s `@render_versions`,
@@ -47,6 +48,12 @@ as a single Phoenix/OTP release.
   The only difference is the destination: tokens land in
   `sites.theme_tokens`, options in the page/post row, and only *scalar*
   tokens also become CSS custom properties (`--accent`).
+- **Modules** (Forms, Products, Ecommerce) are shown by the theme, never with HTML of
+  Masthead's: a v2 manifest lists `modules`, has their templates, and places things with the
+  field types `form`, `product`, `products` and `service`. `Themes.Support` knows which templates and
+  types belong to a module and refuses a theme and a module that don't fit;
+  `Themes.ModulePresenter` makes the variables, `Themes.ModuleTag` the tags around forms, and
+  `MastheadWeb.ModulePage` shows the pages.
 - **Object storage** is pluggable via `Masthead.Storage.Adapter`
   (`Local` for dev, `S3` for prod). Call sites are adapter-agnostic.
 - **The CLI's API** (`/api/cli/v1`, `docs/cli.md`) lets an AI agent build a

@@ -44,6 +44,7 @@ defmodule MastheadWeb.AdminLive.Marketplace do
        tag: nil,
        tag_slug: nil,
        visibility: :all,
+       module: nil,
        installed: MapSet.new(),
        install_site: nil,
        # my themes
@@ -80,7 +81,8 @@ defmodule MastheadWeb.AdminLive.Marketplace do
          author_name: params["author"],
          author: load_author(params["author"]),
          tag_slug: params["tag"],
-         tag: Themes.get_theme_tag_by_slug(params["tag"])
+         tag: Themes.get_theme_tag_by_slug(params["tag"]),
+         module: module_filter(params)
        )
        |> load_themes()}
     end
@@ -108,19 +110,25 @@ defmodule MastheadWeb.AdminLive.Marketplace do
   defp filter_path(:community), do: ~p"/marketplace/community"
   defp filter_path(:mine), do: ~p"/marketplace/my-themes"
 
-  defp filter_path(value, nil), do: filter_path(value)
+  defp filter_path(value, site, module) do
+    query =
+      for {key, value} when value != nil <- [for: site && site.slug, module: module],
+          do: {key, value}
 
-  defp filter_path(value, %{slug: slug}),
-    do: filter_path(value) <> "?" <> URI.encode_query(for: slug)
+    if query == [],
+      do: filter_path(value),
+      else: filter_path(value) <> "?" <> URI.encode_query(query)
+  end
 
   # Load the grid for the active filter: the user's own themes for "My themes",
   # published themes from others for everything else.
   defp load_themes(%{assigns: %{filter: :mine} = a} = socket) do
-    assign(socket, themes: Themes.list_themes(a.current_user.id, a.search, a.visibility))
+    themes = Themes.list_themes(a.current_user.id, a.search, a.visibility)
+    assign(socket, themes: with_module(themes, a.module))
   end
 
   defp load_themes(%{assigns: a} = socket) do
-    assign(socket, themes: browse_themes(a))
+    assign(socket, themes: a |> browse_themes() |> with_module(a.module))
   end
 
   # A shared link naming an author who no longer exists shows an empty shelf
@@ -178,6 +186,13 @@ defmodule MastheadWeb.AdminLive.Marketplace do
 
   def handle_event("visibility", %{"visibility" => value}, socket) do
     {:noreply, socket |> assign(visibility: to_visibility(value)) |> load_themes()}
+  end
+
+  def handle_event("filter_module", %{"module" => key}, socket) do
+    %{filter: filter, install_site: site} = socket.assigns
+
+    {:noreply,
+     push_patch(socket, to: filter_path(filter, site, module_filter(%{"module" => key})))}
   end
 
   # ---- install / uninstall onto the site in context ----
@@ -387,10 +402,24 @@ defmodule MastheadWeb.AdminLive.Marketplace do
 
   # ---- render ----
 
+  defp lede(:mine, _user),
+    do: "Every theme you have. Upload your own and publish it for others to use."
+
+  defp lede(_filter, nil),
+    do: "Themes made by the community. Open one to see it; installing takes an account."
+
+  defp lede(_filter, _user),
+    do: "Themes made by the community. Open one to install it on a site."
+
   @impl true
   def render(assigns) do
     ~H"""
-    <.marketplace_shell title={@page_title} current_user={@current_user} flash={@flash}>
+    <.marketplace_shell
+      title={@page_title}
+      lede={is_nil(@install_site) && lede(@filter, @current_user)}
+      current_user={@current_user}
+      flash={@flash}
+    >
       <:actions>
         <a
           href="https://github.com/JoeriDijkstra/masthead-template"
@@ -428,26 +457,13 @@ defmodule MastheadWeb.AdminLive.Marketplace do
         </.link>
       </div>
 
-      <p :if={is_nil(@install_site)} class="page-intro">
-        {cond do
-          @filter == :mine ->
-            "Every theme you have — built-ins and your uploads. Upload your own Liquid packages and publish them to the marketplace for others to use."
-
-          is_nil(@current_user) ->
-            "Themes the Masthead community has published. Open one to see its previews — installing takes an account."
-
-          true ->
-            "Discover themes the community has published. Open the marketplace from a site's theme page to install one onto that site."
-        end}
-      </p>
-
       <div class="admin-toolbar">
         <div class="admin-toolbar-row">
           <div class="admin-filters">
             <.link
               :for={{value, label} <- filter_options(@current_user)}
               :if={is_nil(@author_name) and is_nil(@tag_slug)}
-              patch={filter_path(value, @install_site)}
+              patch={filter_path(value, @install_site, @module)}
               class={["btn btn-sm", @filter == value && "btn-primary"]}
             >
               {label}
@@ -457,7 +473,7 @@ defmodule MastheadWeb.AdminLive.Marketplace do
                   filter buttons, and clicking it puts them back. --%>
             <.link
               :if={@author_name}
-              patch={filter_path(@filter, @install_site)}
+              patch={filter_path(@filter, @install_site, @module)}
               class="author-chip"
               title="Clear the author filter"
             >
@@ -466,7 +482,7 @@ defmodule MastheadWeb.AdminLive.Marketplace do
             </.link>
             <.link
               :if={@tag_slug}
-              patch={filter_path(@filter, @install_site)}
+              patch={filter_path(@filter, @install_site, @module)}
               class="author-chip"
               title="Clear the tag filter"
             >
@@ -479,6 +495,19 @@ defmodule MastheadWeb.AdminLive.Marketplace do
                 <option value="all" selected={@visibility == :all}>All themes</option>
                 <option value="public" selected={@visibility == :public}>Public</option>
                 <option value="private" selected={@visibility == :private}>Private</option>
+              </select>
+            </form>
+            <form
+              :if={module_filters() != []}
+              id="module-filter"
+              phx-change="filter_module"
+              class="visibility-filter"
+            >
+              <select name="module" aria-label="Filter by module">
+                {Phoenix.HTML.Form.options_for_select(
+                  [{"Any module", ""} | module_filters()],
+                  @module
+                )}
               </select>
             </form>
             <form phx-change="search" phx-submit="search" class="admin-search">
@@ -517,12 +546,26 @@ defmodule MastheadWeb.AdminLive.Marketplace do
         <h2>Nothing here yet</h2>
         <p>
           {cond do
-            @search != "" -> "No themes match \"#{@search}\"."
-            @tag_slug -> "No themes are tagged \"#{if @tag, do: @tag.name, else: @tag_slug}\" yet."
-            @author_name -> "#{@author_name} hasn't published any themes here."
-            @filter == :verified -> "No verified themes yet."
-            @filter == :community -> "No community themes yet."
-            true -> "No themes have been published to the marketplace yet."
+            @search != "" ->
+              "No themes match \"#{@search}\"."
+
+            @module ->
+              "No themes here support #{Masthead.Modules.get(@module).name} yet. The Default theme does, and every site has that one."
+
+            @tag_slug ->
+              "No themes are tagged \"#{if @tag, do: @tag.name, else: @tag_slug}\" yet."
+
+            @author_name ->
+              "#{@author_name} hasn't published any themes here."
+
+            @filter == :verified ->
+              "No verified themes yet."
+
+            @filter == :community ->
+              "No community themes yet."
+
+            true ->
+              "No themes have been published to the marketplace yet."
           end}
         </p>
       </div>
@@ -562,6 +605,7 @@ defmodule MastheadWeb.AdminLive.Marketplace do
                 <p :if={t.description not in [nil, ""]} class="marketplace-card-desc">
                   {t.description}
                 </p>
+                <.theme_modules theme={t} />
               </div>
               <div class="marketplace-card-actions">
                 <.install_button theme={t} installed={@installed} install_site={@install_site} />
@@ -579,13 +623,14 @@ defmodule MastheadWeb.AdminLive.Marketplace do
   defp my_themes_body(assigns) do
     ~H"""
     <div>
-      <div :if={@themes == [] and @search != ""} class="empty-state">
+      <div :if={@themes == [] and (@search != "" or @module != nil)} class="empty-state">
         <img src={~p"/images/illustrations/empty-themes.svg"} alt="" class="empty-illustration" />
         <h2>Nothing here yet</h2>
-        <p>No themes match "{@search}".</p>
+        <p :if={@search != ""}>No themes match "{@search}".</p>
+        <p :if={@search == ""}>None of your themes support {Masthead.Modules.get(@module).name}.</p>
       </div>
 
-      <div :if={@themes == [] and @search == ""} class="empty-state">
+      <div :if={@themes == [] and @search == "" and @module == nil} class="empty-state">
         <img src={~p"/images/illustrations/empty-themes.svg"} alt="" class="empty-illustration" />
         <h2>No themes yet</h2>
         <p>Upload a Liquid theme package to get started.</p>
@@ -627,6 +672,7 @@ defmodule MastheadWeb.AdminLive.Marketplace do
                 <p :if={t.description not in [nil, ""]} class="marketplace-card-desc">
                   {t.description}
                 </p>
+                <.theme_modules theme={t} />
               </div>
               <div class="marketplace-card-actions">
                 <.install_button theme={t} installed={@installed} install_site={@install_site} />

@@ -200,7 +200,14 @@ defmodule MastheadWeb.AdminLive.Growth do
     assigns = assign(assigns, tabs: @tabs, ranges: @ranges, windows: @windows)
 
     ~H"""
-    <.shell title="Growth" current_user={@current_user} flash={@flash} active={:growth}>
+    <.shell
+      title="Growth"
+      width={:full}
+      lede="How this installation is doing."
+      current_user={@current_user}
+      flash={@flash}
+      active={:growth}
+    >
       <div id="growth" class="growth">
         <div class="growth-bar">
           <nav id="growth-tabs" class="admin-tabs growth-tabs" aria-label="Growth sections">

@@ -564,7 +564,7 @@ defmodule Masthead.Sites do
   end
 
   def update_settings(%Site{} = site, attrs) do
-    changeset = Site.settings_changeset(site, attrs)
+    changeset = site |> Site.settings_changeset(attrs) |> check_theme_support(site)
     theme_changed? = Enum.any?([:theme_tokens, :theme_id], &Map.has_key?(changeset.changes, &1))
 
     with {:ok, site} <- Repo.update(changeset) do
@@ -581,6 +581,18 @@ defmodule Masthead.Sites do
       {:ok, site}
     end
   end
+
+  # A theme that has no place for a module the site uses would take it offline.
+  defp check_theme_support(%{changes: %{theme_id: id}} = changeset, site) when is_integer(id) do
+    theme = Masthead.Themes.get_theme(id)
+
+    case theme && Masthead.Themes.Support.check_theme(site, theme) do
+      {:error, reason} -> Ecto.Changeset.add_error(changeset, :theme_id, reason)
+      _fine_or_unknown -> changeset
+    end
+  end
+
+  defp check_theme_support(changeset, _site), do: changeset
 
   def change_site(%Site{} = site, attrs \\ %{}) do
     Site.create_changeset(site, attrs)

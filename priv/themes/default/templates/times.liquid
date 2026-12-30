@@ -1,0 +1,16 @@
+{% assign texts = theme.tokens.booking_texts %}
+<h1>{{ page.title | escape }}</h1>
+{% if error %}<p class="notice notice-error" role="alert">{{ error | escape }}</p>{% endif %}
+<p>{{ service.description | escape }} <span class="muted">{% assign hours = service.minutes | divided_by: 60 %}{% assign rest = service.minutes | modulo: 60 %}{% if hours > 0 %}{{ hours }} {{ texts.hours | escape }}{% if rest > 0 %} {% endif %}{% endif %}{% if rest > 0 %}{{ rest }} {{ texts.minutes | escape }}{% endif %}{% if service.options.note != "" %}, {{ service.options.note | escape }}{% endif %}</span></p>
+{% for day in days %}
+  <h2 class="day">{{ day.weekday | escape }} {{ day.day }} {{ day.month | escape }}</h2>
+  <p class="slots">
+    {% for slot in day.times %}<a class="slot" href="{{ slot.url }}" rel="nofollow">{{ slot.time }}</a>{% endfor %}
+  </p>
+{% endfor %}
+{% if days == empty %}<p>{{ texts.no_times | escape }}</p>{% endif %}
+<p class="buy">
+  {% if earlier %}<a href="{{ earlier }}" rel="nofollow">&larr; {{ texts.earlier | escape }}</a>{% endif %}
+  {% if later %}<a href="{{ later }}" rel="nofollow">{{ texts.later | escape }} &rarr;</a>{% endif %}
+</p>
+<p class="muted">{{ texts.timezone | escape }} {{ timezone | escape }}.</p>
