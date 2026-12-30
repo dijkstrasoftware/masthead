@@ -6349,8 +6349,23 @@ button.growth-num:hover { color: var(--accent); text-decoration: underline dotte
 }
 .module-notice ul { margin: 0.4rem 0 0; padding-left: 1.2rem; list-style: disc; }
 .module-notice-good { background: var(--good-soft); border-color: #86efac; color: #166534; }
-.country-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.25rem, 1fr)); gap: 0.45rem 0.75rem; margin: 0; padding: 0; border: 0; }
-.country-list legend { margin-bottom: 0.5rem; padding: 0; }
+/* Closed it says which countries; open, it shows the boxes to tick. */
+.country-list > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: var(--text-base);
+  font-weight: 500;
+  list-style: none;
+  cursor: pointer;
+}
+.country-list > summary::-webkit-details-marker { display: none; }
+.country-list > summary > .muted { margin-left: auto; font-weight: 400; text-align: right; }
+.country-list > summary::after { content: "\25B8"; color: var(--muted); transition: transform 0.15s ease; }
+.country-list[open] > summary::after { transform: rotate(90deg); }
+.country-list > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 0.6rem 1rem; padding-top: 0.9rem; }
+.settings-fields:has([name="shop[pickup]"]:not(:checked)) > .needs-pickup,
+.settings-fields:has([name="shop[shipping]"]:not(:checked)) > .needs-shipping { display: none; }
 .module-theme { color: var(--fg); }
 .module-grid {
   display: grid;
