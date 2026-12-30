@@ -1,0 +1,54 @@
+{% assign texts = theme.tokens.shop_texts %}
+<h1>{{ page.title | escape }}</h1>
+{% if cart.error %}<p class="notice notice-error" role="alert">{{ cart.error | escape }}</p>{% endif %}
+{% if cart.lines == empty %}
+  {% unless cart.error %}<p>{{ texts.empty | escape }}</p>{% endunless %}
+  <p><a href="{{ modules.products.url }}">{{ texts.see_products | escape }}</a></p>
+{% else %}
+  {% update_cart cart %}
+    <ul class="lines">
+      {% for line in cart.lines %}
+        <li>
+          <span class="line-what">
+            {% if line.product.image %}<img src="{{ line.product.image }}" alt="" />{% endif %}
+            <span>
+              <a href="{{ line.product.url }}">{{ line.product.name | escape }}</a>
+              {% if line.error %}<span class="field-error">{{ line.error | escape }}</span>{% endif %}
+            </span>
+          </span>
+          <span class="price">{{ line.price }}</span>
+          <span class="line-change">
+            <input type="number" name="{{ line.quantity_name }}" value="{{ line.quantity }}" min="0" max="{{ line.max_quantity }}" aria-label="{{ texts.quantity | escape }}: {{ line.product.name | escape }}" required />
+            <button class="link-button">{{ texts.update | escape }}</button>
+            <button class="link-button" name="remove" value="{{ line.id }}">{{ texts.remove | escape }}</button>
+          </span>
+        </li>
+      {% endfor %}
+      {% assign total = texts.total %}
+      {% for delivery in cart.deliveries %}{% if delivery.price %}{% assign total = texts.without_shipping %}{% endif %}{% endfor %}
+      <li class="line-total"><span>{{ total | escape }}</span><span>{{ cart.total }}</span></li>
+    </ul>
+  {% endupdate_cart %}
+  {% if cart.open %}
+    {% checkout cart %}
+      <fieldset class="choices">
+        <legend>{{ texts.delivery | escape }}</legend>
+        {% for delivery in cart.deliveries %}
+          <label>
+            <input type="radio" name="delivery" value="{{ delivery.value }}"{% if delivery.selected %} checked{% endif %} required />
+            <span>
+              {{ texts[delivery.value] | escape }}, {% if delivery.price %}{{ delivery.price }}{% else %}{{ texts.free | escape }}{% endif %}
+              {% if delivery.info != "" %}<small>{{ delivery.info | escape }}</small>{% endif %}
+              {% if delivery.countries.size > 0 %}<small>{{ delivery.countries | join: ", " | escape }}</small>{% endif %}
+            </span>
+          </label>
+        {% endfor %}
+      </fieldset>
+      {% if cart.terms %}<p class="muted">{{ texts.terms | escape }} <a href="{{ cart.terms.url }}">{{ cart.terms.title | escape }}</a>.</p>{% endif %}
+      <button class="button">{{ texts.order_button | escape }}</button>
+    {% endcheckout %}
+  {% else %}
+    <p class="notice">{{ texts.closed | escape }}</p>
+  {% endif %}
+  <p><a href="{{ modules.products.url }}">{{ texts.back | escape }}</a></p>
+{% endif %}

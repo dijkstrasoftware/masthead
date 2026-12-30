@@ -5,7 +5,8 @@ defmodule MastheadWeb.AdminLive.SiteTheme do
   import MastheadWeb.AdminLive.Components
   import MastheadWeb.AdminLive.SettingsFields, only: [settings_fields: 1]
 
-  alias Masthead.{Actions, Sites, Themes, Uploads}
+  alias Masthead.{Actions, Modules, Sites, Themes, Uploads}
+  alias Masthead.Themes.Support
   alias MastheadWeb.AdminLive.SettingsFields
 
   # Token overrides are edited exactly like page options — same field types,
@@ -23,13 +24,15 @@ defmodule MastheadWeb.AdminLive.SiteTheme do
     changeset = Sites.change_settings(site)
     themes = Themes.list_themes_for_site(site)
     selected = pick_theme(themes, current_theme_id(changeset, site))
-    fields = token_fields(selected)
+    fields = token_fields(selected, site)
 
     {:ok,
      socket
      |> assign(
        page_title: "Theme — #{site.name}",
        themes: themes,
+       blocked: Map.new(themes, &{&1.id, Support.missing(site, &1)}),
+       module: nil,
        site_uploads: Uploads.list_uploads(site.id),
        action_count: Actions.count_pending(site),
        show_errors: false,
@@ -40,6 +43,11 @@ defmodule MastheadWeb.AdminLive.SiteTheme do
      )
      |> assign_form(changeset)}
   end
+
+  # `?module=forms` narrows the list to themes with that module.
+  @impl true
+  def handle_params(params, _uri, socket),
+    do: {:noreply, assign(socket, module: module_filter(params))}
 
   @impl true
   def handle_event("toggle_container", %{"handle" => handle} = params, socket) do
@@ -189,7 +197,7 @@ defmodule MastheadWeb.AdminLive.SiteTheme do
     if selected == socket.assigns.selected_theme do
       assign(socket, selected_theme: selected, tokens: tokens)
     else
-      new_fields = token_fields(selected)
+      new_fields = token_fields(selected, socket.assigns.site)
 
       assign(socket,
         selected_theme: selected,
@@ -227,15 +235,21 @@ defmodule MastheadWeb.AdminLive.SiteTheme do
   # The theme's token declarations, normalized. A token is the same kind of
   # field as page options — scalars, plus `object`/`list` containers — so the
   # manifest's list feeds the shared editor directly.
-  defp token_fields(nil), do: []
+  defp token_fields(nil, _site), do: []
 
-  defp token_fields(%Masthead.Themes.Theme{manifest: %{} = m}) do
+  defp token_fields(%Masthead.Themes.Theme{manifest: %{} = m}, site) do
     m
     |> Map.get("tokens", Map.get(m, :tokens, []))
-    |> SettingsFields.normalize_fields()
+    |> SettingsFields.fields_for(site)
   end
 
-  defp token_fields(_theme), do: []
+  defp token_fields(_theme, _site), do: []
+
+  defp theme_path(site, nil), do: ~p"/#{site.slug}/theme"
+  defp theme_path(site, key), do: ~p"/#{site.slug}/theme?#{[module: key]}"
+
+  defp marketplace_path(site, nil), do: ~p"/marketplace?#{[for: site.slug]}"
+  defp marketplace_path(site, key), do: ~p"/marketplace?#{[for: site.slug, module: key]}"
 
   @impl true
   def render(assigns) do
@@ -268,23 +282,44 @@ defmodule MastheadWeb.AdminLive.SiteTheme do
             </header>
 
             <div class="settings-fields">
+              <div :if={module_filters() != []} class="theme-filters">
+                <.link
+                  :for={{name, key} <- [{"All", nil} | module_filters()]}
+                  patch={theme_path(@site, key)}
+                  class={["btn btn-sm", @module == key && "btn-primary"]}
+                >
+                  {name}
+                </.link>
+              </div>
+              <p :if={@module && not Support.supports_module?(@site, @module)} class="muted">
+                Your theme doesn't support {Modules.get(@module).name}. These do.
+              </p>
               <fieldset class="theme-picker">
                 <legend class="sr-only">Theme</legend>
                 <label
-                  :for={t <- @themes}
-                  class={"theme-picker-card" <> if(@selected_theme && t.id == @selected_theme.id, do: " theme-picker-card-selected", else: "")}
+                  :for={t <- with_module(@themes, @module)}
+                  class={[
+                    "theme-picker-card",
+                    @selected_theme && t.id == @selected_theme.id && "theme-picker-card-selected",
+                    @blocked[t.id] != [] && "is-blocked"
+                  ]}
                 >
                   <input
                     type="radio"
                     name="site[theme_id]"
                     value={t.id}
                     checked={@selected_theme && t.id == @selected_theme.id}
+                    disabled={@blocked[t.id] != [] and t.id != @site.theme_id}
                   />
                   <span class="theme-picker-card-name">{t.name}</span>
+                  <.theme_modules :if={@blocked[t.id] == []} theme={t} />
+                  <span :if={@blocked[t.id] != []} class="theme-modules">
+                    Doesn't support {Support.names(@blocked[t.id])}
+                  </span>
                 </label>
                 <.link
                   class="theme-picker-card theme-picker-card-add"
-                  navigate={~p"/marketplace?#{[for: @site.slug]}"}
+                  navigate={marketplace_path(@site, @module)}
                 >
                   <span class="theme-picker-card-icon" aria-hidden="true">+</span>
                 </.link>

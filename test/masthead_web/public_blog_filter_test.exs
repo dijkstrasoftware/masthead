@@ -44,6 +44,7 @@ defmodule MastheadWeb.PublicBlogFilterTest do
     params = Map.merge(%{"slug" => slug}, extra_params)
 
     conn(:get, "/" <> slug, params)
+    |> Plug.Test.init_test_session(%{})
     |> Plug.Conn.assign(:current_site, site)
     |> PublicController.show_page(%{"slug" => slug})
   end
@@ -169,6 +170,7 @@ defmodule MastheadWeb.PublicBlogFilterTest do
 
   defp index(site, params \\ %{}) do
     conn(:get, "/", params)
+    |> Plug.Test.init_test_session(%{})
     |> Plug.Conn.assign(:current_site, site)
     |> PublicController.index(params)
   end

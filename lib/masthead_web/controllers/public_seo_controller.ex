@@ -5,7 +5,8 @@ defmodule MastheadWeb.PublicSeoController do
   """
   use MastheadWeb, :controller
 
-  alias Masthead.{Content, Modules, Products}
+  alias Masthead.{Content, Products}
+  alias Masthead.Themes.Support
 
   @sitemap_open ~s(<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n)
 
@@ -84,7 +85,7 @@ defmodule MastheadWeb.PublicSeoController do
   defp post_entry(post), do: {"/posts/" <> post.slug, post.updated_at}
 
   defp product_entries(site) do
-    products = if Modules.on?(site, "products"), do: Products.list_published(site.id), else: []
+    products = if Support.shown?(site, "products"), do: Products.list_published(site.id), else: []
     Enum.map(products, &{"/products/" <> &1.slug, &1.updated_at})
   end
 

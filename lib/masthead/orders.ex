@@ -64,20 +64,21 @@ defmodule Masthead.Orders do
 
   @doc """
   Orders what is in `cart` and answers `{:ok, order, url}`, with where to pay.
-  `{:error, reason}` is a sentence for the customer, and leaves nothing behind.
+  `{:error, reason}` is a message for the customer (`Masthead.Themes.Messages`), and leaves
+  nothing behind.
   """
   def place(%Site{} = site, cart, delivery, visitor_hash) do
     settings = Shop.settings(site)
 
     cond do
       not Shop.open?(site) ->
-        {:error, "This shop is closed at the moment."}
+        {:error, "closed"}
 
       delivery not in Shop.deliveries(settings) ->
-        {:error, "Choose how you want to receive your order."}
+        {:error, "choose_delivery"}
 
       pending(site.id, visitor_hash) >= @max_pending ->
-        {:error, "You have several unpaid orders. Please try again in half an hour."}
+        {:error, "too_many_orders"}
 
       true ->
         reserve(site, cart, delivery, settings, visitor_hash)
@@ -134,12 +135,12 @@ defmodule Masthead.Orders do
     end
   end
 
-  defp check([]), do: {:error, "Your cart is empty."}
+  defp check([]), do: {:error, "empty"}
 
   defp check(lines) do
     case Enum.find(lines, & &1.problem) do
       nil -> :ok
-      line -> {:error, "#{line.product.name}: #{String.downcase(line.problem)}."}
+      line -> {:error, {"problem", %{name: line.product.name, problem: line.problem}}}
     end
   end
 
@@ -158,7 +159,7 @@ defmodule Masthead.Orders do
   end
 
   defp start_payment(site, order, settings) do
-    page = "#{Sites.public_url(site)}/shop"
+    base = Sites.public_url(site)
 
     checkout =
       order
@@ -166,8 +167,8 @@ defmodule Masthead.Orders do
       |> Map.merge(%{
         description: "Order #{order.number} at #{site.name}",
         countries: settings["countries"],
-        success_url: "#{page}/orders/#{order.token}",
-        cancel_url: "#{page}/cart"
+        success_url: "#{base}/orders/#{order.token}",
+        cancel_url: "#{base}/cart"
       })
       |> Shop.provider().create_checkout()
 
@@ -182,7 +183,7 @@ defmodule Masthead.Orders do
     require Logger
     Logger.warning("order #{order.id} can't be paid: #{inspect(reason)}")
     settle(order, %{status: :failed})
-    {:error, "Paying doesn't work at the moment. Please try again later."}
+    {:error, "payment_failed"}
   end
 
   # ---- what came of the payment ----

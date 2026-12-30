@@ -15,6 +15,7 @@ defmodule Masthead.Billing do
   alias Masthead.{Licenses, Modules, Payments, Repo}
   alias Masthead.Modules.SiteModule
   alias Masthead.Sites.Site
+  alias Masthead.Themes.Support
 
   @license_product "masthead_license"
   @intervals %{"monthly" => "month", "yearly" => "year"}
@@ -25,10 +26,17 @@ defmodule Masthead.Billing do
   """
   def buy(%Site{} = site, key, plan, return_url) when is_map_key(@intervals, plan) do
     cond do
-      key == "license" -> start_or_add(site, key, plan, return_url)
-      not Modules.for_sale?(key) or Modules.free?(key) -> {:error, "This module can't be bought."}
-      Modules.included_in(site, key) != nil -> {:error, "This site already has this module."}
-      true -> start_or_add(site, key, plan, return_url)
+      key == "license" ->
+        start_or_add(site, key, plan, return_url)
+
+      not Modules.for_sale?(key) or Modules.free?(key) ->
+        {:error, "This module can't be bought."}
+
+      Modules.included_in(site, key) != nil ->
+        {:error, "This site already has this module."}
+
+      true ->
+        with :ok <- Support.check_module(site, key), do: start_or_add(site, key, plan, return_url)
     end
   end
 

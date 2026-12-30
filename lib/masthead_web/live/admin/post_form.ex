@@ -36,7 +36,7 @@ defmodule MastheadWeb.AdminLive.PostForm do
       end
 
     theme_manifest = Themes.manifest_for_site(socket.assigns.site)
-    post_option_fields = extract_post_option_fields(theme_manifest)
+    post_option_fields = extract_post_option_fields(theme_manifest, socket.assigns.site)
     draft = update_post_options(draft, &SettingsFields.hydrate(&1, post_option_fields))
 
     {:ok,
@@ -51,7 +51,7 @@ defmodule MastheadWeb.AdminLive.PostForm do
        external_change: nil,
        theme_manifest: theme_manifest,
        post_option_fields: post_option_fields,
-       has_post_options?: post_option_fields != [],
+       has_post_options?: SettingsFields.any_visible?(post_option_fields),
        site_uploads: Uploads.list_uploads(socket.assigns.site.id),
        containers: SettingsFields.containers(),
        tags: Content.list_tags(socket.assigns.site.id)
@@ -70,10 +70,10 @@ defmodule MastheadWeb.AdminLive.PostForm do
 
   defp maybe_allow_import(socket), do: socket
 
-  defp extract_post_option_fields(manifest) do
+  defp extract_post_option_fields(manifest, site) do
     manifest
     |> Manifest.option_fields(:post_options)
-    |> SettingsFields.normalize_fields()
+    |> SettingsFields.fields_for(site)
   end
 
   # ---- Step navigation ----

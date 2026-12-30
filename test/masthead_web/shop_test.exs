@@ -70,11 +70,11 @@ defmodule MastheadWeb.ShopTest do
   defp add(conn, product, quantity \\ "1"),
     do:
       conn
-      |> post("/shop/cart/add", %{"product" => product.slug, "quantity" => quantity})
+      |> post("/cart/add", %{"product" => product.slug, "quantity" => quantity})
       |> again()
 
   defp pay(conn, delivery \\ "pickup"),
-    do: post(conn, "/shop/cart", %{"next" => "pay", "delivery" => delivery})
+    do: post(conn, "/cart", %{"next" => "pay", "delivery" => delivery})
 
   defp order_of(conn), do: Repo.get_by!(Order, token: conn |> redirected_to() |> Path.basename())
 
@@ -103,11 +103,11 @@ defmodule MastheadWeb.ShopTest do
     assert page =~ "Add to cart"
 
     conn = site |> customer() |> add(cake, "2")
-    cart = conn |> get("/shop/cart") |> html_response(200)
+    cart = conn |> get("/cart") |> html_response(200)
     assert cart =~ "€25"
     assert cart =~ "Order and pay"
-    assert cart =~ "Shipping, €4.95 (to Netherlands)"
-    assert cart =~ "Pick it up, free: Main Street 1"
+    assert cart =~ ~r/Shipping, €4.95\s+<small>Netherlands/
+    assert cart =~ ~r/Pick it up, free\s+<small>Main Street 1/
 
     conn = pay(conn, "shipping")
     order = order_of(conn)
@@ -115,7 +115,7 @@ defmodule MastheadWeb.ShopTest do
     assert stock(cake) == 1
     assert emails() == []
 
-    waiting = conn |> again() |> get("/shop/orders/#{order.token}")
+    waiting = conn |> again() |> get("/orders/#{order.token}")
     assert html_response(waiting, 200) =~ "haven&#39;t received your payment"
 
     address = %{
@@ -128,13 +128,13 @@ defmodule MastheadWeb.ShopTest do
     assert %{status: "paid"} = paid(order, %{"address" => address})
     assert stock(cake) == 1
 
-    thanks = waiting |> again() |> get("/shop/orders/#{order.token}")
+    thanks = waiting |> again() |> get("/orders/#{order.token}")
     html = html_response(thanks, 200)
     assert html =~ "Your order is paid"
     refute html =~ "sam@example.com"
     refute html =~ "Lane 2"
     assert get_resp_header(thanks, "cache-control") == ["private, no-store"]
-    assert thanks |> again() |> get("/shop/cart") |> html_response(200) =~ "Your cart is empty"
+    assert thanks |> again() |> get("/cart") |> html_response(200) =~ "Your cart is empty"
 
     assert [mail] = emails_to("sam@example.com")
     assert mail["from_name"] == "Bakery"
@@ -157,8 +157,8 @@ defmodule MastheadWeb.ShopTest do
     conn = site |> customer() |> add(cake)
     id = to_string(cake.id)
 
-    change = fn conn, params -> conn |> post("/shop/cart", params) |> again() end
-    show = fn conn -> conn |> get("/shop/cart") |> html_response(200) end
+    change = fn conn, params -> conn |> post("/cart", params) |> again() end
+    show = fn conn -> conn |> get("/cart") |> html_response(200) end
 
     conn = change.(conn, %{"quantity" => %{id => "3"}})
     assert show.(conn) =~ "€37.50"
@@ -181,7 +181,7 @@ defmodule MastheadWeb.ShopTest do
     assert refuse.(conn, "drone") =~ "Choose how"
 
     {:ok, _} = Products.update_product(cake, %{"available" => false})
-    assert refuse.(conn, "pickup") =~ "sold out"
+    assert refuse.(conn, "pickup") =~ "Lemon cake: Sold out"
     {:ok, _} = Products.update_product(Repo.reload!(cake), %{"available" => true, "price" => ""})
     assert refuse.(conn, "pickup") =~ "cart is empty"
 
@@ -206,8 +206,8 @@ defmodule MastheadWeb.ShopTest do
   test "without the module there is no shop", %{user: user} do
     site = new_site(user)
     {:ok, _} = Modules.gift(site, "products", 1)
-    assert site |> customer() |> get("/shop/cart") |> html_response(404)
-    assert site |> customer() |> post("/shop/cart", %{"next" => "pay"}) |> html_response(404)
+    assert site |> customer() |> get("/cart") |> html_response(404)
+    assert site |> customer() |> post("/cart", %{"next" => "pay"}) |> html_response(404)
   end
 
   # ---- stock ----
@@ -217,7 +217,7 @@ defmodule MastheadWeb.ShopTest do
     late = site |> customer("Chrome") |> add(cake)
     order = first |> pay() |> order_of()
     assert stock(cake) == 0
-    assert late |> pay() |> html_response(422) =~ "sold out"
+    assert late |> pay() |> html_response(422) =~ "Lemon cake: Sold out"
 
     assert %{status: "canceled"} = Orders.settle(order, %{status: :failed})
     assert %{status: "canceled"} = Orders.settle(order, %{status: :failed})
@@ -228,7 +228,7 @@ defmodule MastheadWeb.ShopTest do
   test "coming back without paying orders anew, with the same stock", %{site: site, cake: cake} do
     conn = site |> customer() |> add(cake, "3") |> pay()
     first = order_of(conn)
-    refute conn |> again() |> get("/shop/cart") |> html_response(200) =~ "Sold out"
+    refute conn |> again() |> get("/cart") |> html_response(200) =~ "Sold out"
 
     second = conn |> again() |> pay() |> order_of()
     assert second.number == first.number + 1
@@ -281,7 +281,7 @@ defmodule MastheadWeb.ShopTest do
     assert bought(other, bun).number == 1001
     order = bought(site, cake)
     assert order.number == 1002
-    assert other |> customer() |> get("/shop/orders/#{order.token}") |> html_response(404)
+    assert other |> customer() |> get("/orders/#{order.token}") |> html_response(404)
   end
 
   # ---- the owner ----
@@ -330,7 +330,7 @@ defmodule MastheadWeb.ShopTest do
     assert html =~ "Ecommerce is off"
     assert {:ok, _view, _html} = live(conn, "/#{site.slug}/orders/#{order.id}")
 
-    assert site |> customer() |> get("/shop/orders/#{order.token}") |> html_response(200) =~
+    assert site |> customer() |> get("/orders/#{order.token}") |> html_response(200) =~
              "paid"
 
     assert {:error, {:redirect, _}} = live(conn, "/#{site.slug}/shop")
@@ -377,8 +377,8 @@ defmodule MastheadWeb.ShopTest do
     assert Modules.on?(site, "products")
     {:ok, view, _html} = live(conn, "/#{site.slug}/modules")
     assert has_element?(view, "#module-products", "Included in Ecommerce")
-    {:ok, _row} = Products.update_settings(site, %{"title" => "Sweets"})
-    assert Products.settings(site)["title"] == "Sweets"
+    {:ok, _row} = Products.update_settings(site, %{"currency" => "GBP"})
+    assert Products.settings(site)["currency"] == "GBP"
     assert {:ok, _view, _html} = live(conn, "/#{site.slug}/products")
   end
 
@@ -412,6 +412,6 @@ defmodule MastheadWeb.ShopTest do
     assert Instructions.text(site, user) =~ "update_shop"
 
     cart = site |> customer() |> add(Products.get_published(site.id, "lemon-cake"))
-    assert cart |> get("/shop/cart") |> html_response(200) =~ ~s(<a href="/terms">Terms</a>)
+    assert cart |> get("/cart") |> html_response(200) =~ ~s(<a href="/terms">Terms</a>)
   end
 end

@@ -90,6 +90,7 @@ defmodule MastheadWeb.AdminLive.SiteManager do
     case Modules.gift(site, module.key, months) do
       {:ok, row} -> {:info, "#{module.name} is on until #{on_date(row.expires_at)}."}
       {:error, :subscribed} -> {:error, "This site pays for #{module.name} already."}
+      {:error, reason} -> {:error, reason}
     end
   end
 

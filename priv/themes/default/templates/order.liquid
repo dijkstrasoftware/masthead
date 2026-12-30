@@ -1,0 +1,23 @@
+{% assign texts = theme.tokens.shop_texts %}
+<h1>{{ page.title | escape }}</h1>
+<p class="notice" role="status">
+  {% case order.status %}
+    {% when "pending" %}{{ texts.status_pending | escape }}
+    {% when "processing" %}{{ texts.status_processing | escape }}
+    {% when "paid" %}{{ texts.status_paid | escape }}
+    {% when "fulfilled" %}{% if order.delivery == "pickup" %}{{ texts.status_ready | escape }}{% else %}{{ texts.status_sent | escape }}{% endif %}
+    {% when "refunded" %}{{ texts.status_refunded | escape }}
+    {% when "canceled" %}{{ texts.status_canceled | escape }}
+  {% endcase %}
+</p>
+{% if order.status == "pending" %}<p><a href="{{ order.url }}">{{ texts.check_again | escape }}</a></p>{% endif %}
+{% if order.status == "canceled" %}<p><a href="/cart">{{ texts.back_to_cart | escape }}</a></p>{% endif %}
+<ul class="lines">
+  {% for line in order.lines %}
+    <li><span>{{ line.quantity }} &times; {{ line.name | escape }}</span><span class="price">{{ line.price }}</span></li>
+  {% endfor %}
+  {% if order.shipping %}<li><span>{{ texts.shipping | escape }}</span><span class="price">{{ order.shipping }}</span></li>{% endif %}
+  <li class="line-total"><span>{{ texts.total | escape }}</span><span>{{ order.total }}</span></li>
+</ul>
+{% if order.pickup_info != "" %}<p>{{ texts.pickup | escape }}: {{ order.pickup_info | escape }}</p>{% endif %}
+{% if order.email != "" %}<p>{{ texts.questions | escape }} <a href="mailto:{{ order.email | escape }}">{{ order.email | escape }}</a>.</p>{% endif %}

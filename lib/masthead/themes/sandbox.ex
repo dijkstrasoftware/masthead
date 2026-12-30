@@ -14,20 +14,25 @@ defmodule Masthead.Themes.Sandbox do
       the one variable that intentionally emits raw HTML.
   """
 
+  alias Masthead.Themes.{Filters, ModuleTag}
   alias Solid.Template
 
   @doc """
   Parse a template string. Returns `{:ok, %Solid.Template{}}` or
-  `{:error, reason}`.
+  `{:error, reason}`. A `render_version` of `"v2"` knows the tags of modules
+  (`Masthead.Themes.ModuleTag`).
   """
-  @spec parse(String.t()) :: {:ok, Template.t()} | {:error, term()}
-  def parse(source) when is_binary(source) do
-    case Solid.parse(source) do
+  @spec parse(String.t(), String.t() | nil) :: {:ok, Template.t()} | {:error, term()}
+  def parse(source, render_version \\ nil) when is_binary(source) do
+    case Solid.parse(source, parse_options(render_version)) do
       {:ok, template} -> {:ok, template}
       {:error, %Solid.TemplateError{} = err} -> {:error, err}
       other -> {:error, other}
     end
   end
+
+  defp parse_options("v2"), do: [tags: ModuleTag.tags()]
+  defp parse_options(_render_version), do: []
 
   @doc """
   Render a previously-parsed template against the given context.
@@ -36,9 +41,9 @@ defmodule Masthead.Themes.Sandbox do
   of per-tag rendering errors. Solid is strict-by-default — unknown
   variables render as empty strings rather than raising.
   """
-  @spec render(Template.t(), map()) :: {:ok, iodata(), list()} | {:error, term()}
-  def render(%Template{} = template, context) when is_map(context) do
-    Solid.render(template, context, custom_filters: Masthead.Themes.Filters)
+  @spec render(Template.t(), map(), module()) :: {:ok, iodata(), list()} | {:error, term()}
+  def render(%Template{} = template, context, filters \\ Filters) when is_map(context) do
+    Solid.render(template, context, custom_filters: filters)
   end
 
   @doc """
@@ -68,10 +73,10 @@ defmodule Masthead.Themes.Sandbox do
   inlining a token-substituted CSS snippet); production rendering should
   cache the parsed template.
   """
-  @spec render_string(String.t(), map()) :: {:ok, iodata()} | {:error, term()}
-  def render_string(source, context) do
+  @spec render_string(String.t(), map(), module()) :: {:ok, iodata()} | {:error, term()}
+  def render_string(source, context, filters \\ Filters) do
     with {:ok, template} <- parse(source),
-         {:ok, out, _errs} <- render(template, context) do
+         {:ok, out, _errs} <- render(template, context, filters) do
       {:ok, out}
     end
   end

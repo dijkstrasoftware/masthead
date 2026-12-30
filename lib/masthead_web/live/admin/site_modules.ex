@@ -5,7 +5,8 @@ defmodule MastheadWeb.AdminLive.SiteModules do
   on_mount {MastheadWeb.AdminLive.Hooks, :modules_enabled}
 
   import MastheadWeb.AdminLive.Components
-  alias Masthead.{Billing, Licenses, Modules, Realtime, Sites}
+  alias Masthead.{Billing, Licenses, Modules, Realtime, Sites, Themes}
+  alias Masthead.Themes.Support
   alias MastheadWeb.AdminLive.ModuleNav
 
   @impl true
@@ -40,7 +41,8 @@ defmodule MastheadWeb.AdminLive.SiteModules do
 
     assign(socket,
       rows: Map.new(Modules.list(site), &{&1.module, &1}),
-      current_plan: Billing.current_plan(site)
+      current_plan: Billing.current_plan(site),
+      theme: Themes.get_theme(site.theme_id)
     )
   end
 
@@ -134,6 +136,10 @@ defmodule MastheadWeb.AdminLive.SiteModules do
 
   defp on_date(at), do: Calendar.strftime(at, "%-d %B %Y")
 
+  # Whether the module could be shown at all with the theme the site has.
+  defp fits?(theme, module),
+    do: Support.supports?(theme, [module.key | Modules.included(module.key)])
+
   defp plans(module, current) do
     for {name, plan} <- Licenses.plans(), current in [nil, name] do
       %{name: name, label: plan.label, amount: Modules.amount(module.key, name)}
@@ -157,10 +163,18 @@ defmodule MastheadWeb.AdminLive.SiteModules do
   attr :whole, :string, default: nil, doc: "the module that this one is already part of"
   attr :row, :map, default: nil
   attr :site, :map, required: true
+  attr :theme, :map, required: true
 
   defp module_card(assigns) do
     state = if assigns.whole, do: :included, else: state(assigns.module, assigns.row)
-    assigns = assign(assigns, state: state, pill: pill(state), detail: detail(state, assigns.row))
+
+    assigns =
+      assign(assigns,
+        state: state,
+        pill: pill(state),
+        detail: detail(state, assigns.row),
+        fits?: state == :soon or fits?(assigns.theme, assigns.module)
+      )
 
     ~H"""
     <article class="module-card" id={"module-#{@module.key}"}>
@@ -175,6 +189,12 @@ defmodule MastheadWeb.AdminLive.SiteModules do
       <p>{@module.description}</p>
       <p :if={@whole} class="muted">Included in {Modules.get(@whole).name}</p>
       <p :if={@detail} class="muted">{@detail}</p>
+      <p :if={not @fits?} class="module-theme">
+        Your theme, {@theme.name}, doesn't support this.
+        <.link navigate={~p"/#{@site.slug}/theme?#{[module: @module.key]}"}>
+          Choose one that does
+        </.link>
+      </p>
       <div class="module-card-actions">
         <.link
           :if={@state in [:on, :canceling, :included]}
@@ -186,6 +206,7 @@ defmodule MastheadWeb.AdminLive.SiteModules do
         <button
           :if={@state == :off}
           type="button"
+          disabled={not @fits?}
           class="btn btn-primary btn-sm"
           phx-click="add"
           phx-value-module={@module.key}
@@ -254,6 +275,7 @@ defmodule MastheadWeb.AdminLive.SiteModules do
           whole={Modules.included_in(@site, module.key)}
           row={@rows[module.key]}
           site={@site}
+          theme={@theme}
         />
       </div>
 

@@ -5,7 +5,6 @@ defmodule MastheadWeb.PublicController do
   alias Masthead.Sites
   alias Masthead.Themes.StructuredData
   alias Masthead.Themes.Renderer
-  alias MastheadWeb.ModuleContent
 
   plug :require_site
   plug MastheadWeb.ViewTracker when action in [:index, :show_post, :show_page]
@@ -30,6 +29,7 @@ defmodule MastheadWeb.PublicController do
             site: site,
             posts: posts,
             pages: pages,
+            cart: cart(conn),
             tags: tags,
             current_tag: current_tag,
             structured_data: structured_data(conn, :website, nil)
@@ -49,7 +49,9 @@ defmodule MastheadWeb.PublicController do
 
     case Content.get_published_post_by_slug(site.id, slug) do
       nil ->
-        body = Renderer.render_not_found(%{site: site, pages: pages, posts: posts})
+        body =
+          Renderer.render_not_found(%{site: site, pages: pages, posts: posts, cart: cart(conn)})
+
         conn |> put_status(:not_found) |> send_themed(body)
 
       post ->
@@ -61,9 +63,10 @@ defmodule MastheadWeb.PublicController do
                 post: post,
                 pages: pages,
                 posts: posts,
+                cart: cart(conn),
                 structured_data: structured_data(conn, :article, post)
               },
-              body_assigns(post, site)
+              body_assigns(post)
             )
           )
 
@@ -91,14 +94,23 @@ defmodule MastheadWeb.PublicController do
     pages = nav_pages(site, Content.list_published_pages(site.id))
     query = params["q"] || ""
     posts = Content.search_posts(site.id, query)
-    body = Renderer.render_search(%{site: site, posts: posts, query: query, pages: pages})
+
+    body =
+      Renderer.render_search(%{
+        site: site,
+        posts: posts,
+        query: query,
+        pages: pages,
+        cart: cart(conn)
+      })
+
     send_themed(conn, body)
   end
 
   defp render_page_or_404(conn, nil, pages, _structured_data) do
     site = conn.assigns.current_site
     posts = Content.list_published_posts(site.id)
-    body = Renderer.render_not_found(%{site: site, pages: pages, posts: posts})
+    body = Renderer.render_not_found(%{site: site, pages: pages, posts: posts, cart: cart(conn)})
     conn |> put_status(:not_found) |> send_themed(body)
   end
 
@@ -129,6 +141,7 @@ defmodule MastheadWeb.PublicController do
         page: page,
         posts: posts,
         pages: pages,
+        cart: cart(conn),
         tags: filterable,
         current_tag: current_tag,
         structured_data: structured_data
@@ -149,9 +162,10 @@ defmodule MastheadWeb.PublicController do
             page: page,
             pages: pages,
             posts: posts,
+            cart: cart(conn),
             structured_data: structured_data
           },
-          body_assigns(page, site)
+          body_assigns(page)
         )
       )
 
@@ -162,24 +176,18 @@ defmodule MastheadWeb.PublicController do
   # rendered in-context (tokens, logic) and emitted unsanitized. "markdown"
   # is converted to sanitized HTML up front. (Theme pages are handled in their
   # own clause; they have no body.)
-  # Module embeds (`[form:contact]`) are filled in here, for both.
-  defp body_assigns(%{format: "html"} = content, site),
-    do: %{liquid_body: ModuleContent.embed(content.body || "", site, :liquid)}
-
-  defp body_assigns(content, site) do
-    html = Content.render_body(content.body, content.format)
-    %{body_html: ModuleContent.embed(html, site, :html)}
-  end
+  defp body_assigns(%{format: "html"} = content), do: %{liquid_body: content.body || ""}
+  defp body_assigns(content), do: %{body_html: Content.render_body(content.body, content.format)}
 
   # The nav excludes: the site's designated homepage (already reachable
   # via the brand link at `/`), and any page explicitly hidden from the
   # nav via its `show_in_nav` flag.
   @doc "The pages in the site's menu, out of its published `pages`."
-  def nav_pages(site, pages) do
-    pages
-    |> Enum.reject(&(&1.id == site.homepage_page_id or &1.show_in_nav == false))
-    |> ModuleContent.with_nav(site, pages)
-  end
+  def nav_pages(site, pages),
+    do: Enum.reject(pages, &(&1.id == site.homepage_page_id or &1.show_in_nav == false))
+
+  # What the visitor has in their cart, which a theme can show on every page.
+  defp cart(conn), do: get_session(conn, "cart")
 
   defp require_site(conn, _opts) do
     case conn.assigns[:current_site] do

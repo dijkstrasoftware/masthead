@@ -70,6 +70,7 @@ defmodule MastheadWeb.AdminLive.OrderIndex do
         Ecommerce is off, so nobody can order.
         <.link navigate={~p"/#{@site.slug}/modules"}>Turn it on under Modules</.link>
       </p>
+      <.theme_notice :if={@on?} site={@site} key="ecommerce" />
       <p :if={@on? and @missing != []} class="module-notice">
         Your shop isn't open yet.
         <.link navigate={~p"/#{@site.slug}/shop"}>See what is left to do</.link>

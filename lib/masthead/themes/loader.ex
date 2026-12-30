@@ -13,7 +13,7 @@ defmodule Masthead.Themes.Loader do
   cached a theme, `Renderer` works entirely off the in-memory entry.
   """
 
-  alias Masthead.Themes.{Manifest, Sandbox, Theme}
+  alias Masthead.Themes.{Manifest, Sandbox, Support, Theme}
 
   @cache_key __MODULE__
   # The fixed templates every theme must provide. `blog` is no longer
@@ -98,15 +98,16 @@ defmodule Masthead.Themes.Loader do
     storage_path = Path.join("themes", slug)
     reader = priv_reader(storage_path)
     page_template_names = priv_page_template_names(storage_path)
+    manifest = read_manifest!(reader)
 
     %{
-      manifest: read_manifest!(reader),
-      templates: read_templates!(reader),
+      manifest: manifest,
+      templates: read_templates!(reader, manifest),
       css: read_css!(reader),
       # The seed task persists these into the DB manifest so the admin UI and
       # the uploaded-theme load path can find the pages without a glob.
       page_template_names: page_template_names,
-      page_configs: read_page_configs!(reader, page_template_names),
+      page_configs: read_page_configs!(reader, page_template_names, manifest),
       storage_path: storage_path
     }
   end
@@ -156,12 +157,14 @@ defmodule Masthead.Themes.Loader do
   end
 
   defp read_with(%Theme{} = theme, reader, asset_base, page_template_names) do
+    manifest = read_manifest!(reader)
+
     %{
       theme: theme,
-      manifest: read_manifest!(reader),
-      templates: read_templates!(reader),
-      page_templates: read_page_templates!(reader, page_template_names),
-      page_configs: read_page_configs!(reader, page_template_names),
+      manifest: manifest,
+      templates: read_templates!(reader, manifest),
+      page_templates: read_page_templates!(reader, page_template_names, manifest),
+      page_configs: read_page_configs!(reader, page_template_names, manifest),
       css: read_css!(reader),
       asset_base: asset_base
     }
@@ -180,14 +183,14 @@ defmodule Masthead.Themes.Loader do
     end
   end
 
-  defp read_templates!(reader) do
+  defp read_templates!(reader, manifest) do
     required =
-      Map.new(@template_names, fn name ->
+      Map.new(@template_names ++ Support.templates(manifest.modules), fn name ->
         rel = "templates/" <> name <> ".liquid"
 
         case reader.(rel) do
           {:ok, body} ->
-            case Sandbox.parse(body) do
+            case Sandbox.parse(body, manifest.render_version) do
               {:ok, template} -> {String.to_atom(name), template}
               {:error, err} -> raise "could not parse #{rel}: #{inspect(err)}"
             end
@@ -204,7 +207,7 @@ defmodule Masthead.Themes.Loader do
 
       case reader.(rel) do
         {:ok, body} ->
-          case Sandbox.parse(body) do
+          case Sandbox.parse(body, manifest.render_version) do
             {:ok, template} -> Map.put(acc, String.to_atom(name), template)
             {:error, err} -> raise "could not parse #{rel}: #{inspect(err)}"
           end
@@ -219,13 +222,13 @@ defmodule Masthead.Themes.Loader do
   # user-controlled (a theme author's file names), so they're kept as STRING
   # keys — never `String.to_atom/1`, which would let an uploaded theme exhaust
   # the atom table.
-  defp read_page_templates!(reader, names) when is_list(names) do
+  defp read_page_templates!(reader, names, manifest) when is_list(names) do
     Map.new(names, fn name ->
       rel = "templates/pages/" <> name <> ".liquid"
 
       case reader.(rel) do
         {:ok, body} ->
-          case Sandbox.parse(body) do
+          case Sandbox.parse(body, manifest.render_version) do
             {:ok, template} -> {name, template}
             {:error, err} -> raise "could not parse #{rel}: #{inspect(err)}"
           end
@@ -239,14 +242,14 @@ defmodule Masthead.Themes.Loader do
   # A page template may carry a sidecar `templates/pages/<name>.json` declaring
   # its label/description/page_options. The file is optional (no entry when absent);
   # a present-but-invalid one raises, like a bad manifest/template.
-  defp read_page_configs!(reader, names) when is_list(names) do
+  defp read_page_configs!(reader, names, manifest) when is_list(names) do
     names
     |> Enum.reduce(%{}, fn name, acc ->
       rel = "templates/pages/" <> name <> ".json"
 
       case reader.(rel) do
         {:ok, body} ->
-          case Manifest.parse_page_config(body) do
+          case Manifest.parse_page_config(body, manifest) do
             {:ok, config} -> Map.put(acc, name, config)
             {:error, errors} -> raise "invalid page config #{rel}: #{Enum.join(errors, ", ")}"
           end

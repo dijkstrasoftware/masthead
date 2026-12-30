@@ -156,7 +156,7 @@ defmodule MastheadWeb.ShopStripeTest do
     assert body["line_items[0][price_data][currency]"] == "eur"
     assert body["shipping_address_collection[allowed_countries][1]"] == "NL"
     assert body["shipping_options[0][shipping_rate_data][fixed_amount][amount]"] == "500"
-    assert body["success_url"] =~ "/shop/orders/" <> order.token
+    assert body["success_url"] =~ "/orders/" <> order.token
     refute Enum.any?(Map.keys(body), &(&1 =~ "application_fee"))
     assert String.to_integer(body["expires_at"]) - System.system_time(:second) >= 30 * 60
   end
@@ -211,7 +211,7 @@ defmodule MastheadWeb.ShopStripeTest do
   test "when Stripe can't be asked, nothing stays reserved", %{site: site, cake: cake} do
     System.delete_env("STRIPE_SECRET_KEY")
 
-    assert {:error, "Paying doesn't work" <> _} =
+    assert {:error, "payment_failed"} =
              Orders.place(site, %{"#{cake.id}" => 2}, "pickup", "v")
 
     assert Repo.reload!(cake).stock == 5

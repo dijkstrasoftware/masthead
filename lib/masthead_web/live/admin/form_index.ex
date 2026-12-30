@@ -8,7 +8,7 @@ defmodule MastheadWeb.AdminLive.FormIndex do
   on_mount {MastheadWeb.AdminLive.Hooks, :modules_enabled}
 
   import MastheadWeb.AdminLive.Components
-  alias Masthead.{Forms, Modules}
+  alias Masthead.{Forms, Modules, Sites}
 
   @impl true
   def mount(_params, _session, socket) do
@@ -65,6 +65,8 @@ defmodule MastheadWeb.AdminLive.FormIndex do
         {@left} of {Forms.free_limit()} free messages left this month. With a site license there is no limit.
       </p>
 
+      <.theme_notice :if={@on?} site={@site} key="forms" />
+
       <.rows :if={@forms != []}>
         <.row
           :for={form <- @forms}
@@ -73,7 +75,6 @@ defmodule MastheadWeb.AdminLive.FormIndex do
           navigate={~p"/#{@site.slug}/forms/#{form.id}/messages"}
         >
           <span>/forms/{form.slug}</span>
-          <code>[form:{form.slug}]</code>
           <:meta>
             <span :if={form.unread_count > 0} class="pill pill-ok">{form.unread_count} new</span>
             <span>{messages_label(form.message_count)}</span>
@@ -81,6 +82,9 @@ defmodule MastheadWeb.AdminLive.FormIndex do
           <:menu>
             <.link navigate={~p"/#{@site.slug}/forms/#{form.id}/messages"}>Messages</.link>
             <.link :if={@on?} navigate={~p"/#{@site.slug}/forms/#{form.id}/edit"}>Edit form</.link>
+            <a :if={@on?} href={Sites.public_url(@site) <> "/forms/" <> form.slug} target="_blank">
+              View on the site
+            </a>
             <button
               type="button"
               class="is-danger"
@@ -96,7 +100,10 @@ defmodule MastheadWeb.AdminLive.FormIndex do
 
       <div :if={@forms == []} class="empty-state">
         <h2>No forms yet</h2>
-        <p>Make a contact or order form and put it on any page. Messages arrive here and by email.</p>
+        <p>
+          Make a contact or order form, and pick it in a page's settings to show it there.
+          Messages arrive here and by email.
+        </p>
         <.link :if={@on?} navigate={~p"/#{@site.slug}/forms/new"} class="btn btn-primary">
           + New form
         </.link>
