@@ -100,6 +100,7 @@ defmodule MastheadWeb.AdminLive.OrderIndex do
         <.row
           :for={order <- @orders}
           id={"order-#{order.id}"}
+          icon="hero-credit-card"
           title={"#{order.number}, #{order.name || order.email}"}
           navigate={~p"/#{@site.slug}/orders/#{order.id}"}
         >

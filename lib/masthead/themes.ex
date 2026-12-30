@@ -58,7 +58,8 @@ defmodule Masthead.Themes do
     Repo.all(
       from t in Theme,
         where: t.source == "built_in" or t.id in subquery(installed),
-        order_by: ^theme_order()
+        order_by: ^theme_order(),
+        preload: :images
     )
   end
 

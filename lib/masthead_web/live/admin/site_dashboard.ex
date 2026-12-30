@@ -59,11 +59,18 @@ defmodule MastheadWeb.AdminLive.SiteDashboard do
       <h2 class="section-heading">Statistics</h2>
 
       <section class="metrics">
-        <div class="metric"><span class="num">{length(@posts)}</span> posts</div>
-        <div class="metric">
+        <.link navigate={~p"/#{@site.slug}/posts"} class="metric tint-pink">
+          <.tile icon="hero-pencil-square" />
+          <span class="num">{length(@posts)}</span> posts
+        </.link>
+        <.link navigate={~p"/#{@site.slug}/posts?tag=published"} class="metric tint-green">
+          <.tile icon="hero-globe-alt" />
           <span class="num">{Enum.count(@posts, & &1.published)}</span> published
-        </div>
-        <div class="metric"><span class="num">{length(@pages)}</span> pages</div>
+        </.link>
+        <.link navigate={~p"/#{@site.slug}/pages"} class="metric tint-violet">
+          <.tile icon="hero-document-text" />
+          <span class="num">{length(@pages)}</span> pages
+        </.link>
       </section>
 
       <h2 class="section-heading">Recent posts</h2>
@@ -77,10 +84,11 @@ defmodule MastheadWeb.AdminLive.SiteDashboard do
         <.link navigate={~p"/#{@site.slug}/posts/new"} class="btn btn-primary">+ New post</.link>
       </div>
 
-      <.rows :if={@posts != []}>
+      <.rows :if={@posts != []} class="tint-pink">
         <.row
           :for={p <- Enum.take(@posts, 5)}
           id={"post-#{p.id}"}
+          icon="hero-pencil-square"
           title={p.title}
           navigate={~p"/#{@site.slug}/posts/#{p.id}/edit"}
         >

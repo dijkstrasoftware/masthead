@@ -170,6 +170,7 @@ defmodule MastheadWeb.AdminLive.PostIndex do
         <.row
           :for={p <- @posts}
           id={"post-#{p.id}"}
+          icon="hero-pencil-square"
           title={p.title}
           navigate={~p"/#{@site.slug}/posts/#{p.id}/edit"}
         >

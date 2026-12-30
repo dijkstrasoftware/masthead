@@ -325,14 +325,16 @@ defmodule MastheadWeb.AdminLive.SiteSettings do
             </header>
 
             <div class="settings-fields">
-              <label>
-                Name <input type="text" name="site[name]" value={@form[:name].value} required />
-              </label>
+              <div class="form-row">
+                <label class="flex-1">
+                  Name <input type="text" name="site[name]" value={@form[:name].value} required />
+                </label>
 
-              <label>
-                Title <input type="text" name="site[title]" value={@form[:title].value} />
-                <small>Used in the browser tab and as the homepage heading.</small>
-              </label>
+                <label class="flex-1">
+                  Title <input type="text" name="site[title]" value={@form[:title].value} />
+                  <small>Used in the browser tab and as the homepage heading.</small>
+                </label>
+              </div>
 
               <label>
                 Description <textarea name="site[description]" rows="3">{@form[:description].value}</textarea>

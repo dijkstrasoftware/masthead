@@ -75,6 +75,7 @@ defmodule MastheadWeb.AdminLive.ProductIndex do
         <.row
           :for={product <- @products}
           id={"product-#{product.id}"}
+          icon="hero-shopping-bag"
           title={product.name}
           navigate={~p"/#{@site.slug}/products/#{product.id}/edit"}
         >
