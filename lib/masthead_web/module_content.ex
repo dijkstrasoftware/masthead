@@ -7,11 +7,11 @@ defmodule MastheadWeb.ModuleContent do
   feature off nothing is touched at all.
   """
   alias Masthead.Content.Page
-  alias Masthead.{Forms, Modules, Products}
-  alias MastheadWeb.ModuleHTML
+  alias Masthead.{Bookings, Forms, Modules, Products}
+  alias MastheadWeb.{BookingHTML, ModuleHTML}
 
   # With the paragraph Markdown puts around an embed on a line of its own.
-  @embed ~r/<p>\s*\[(form|products)(?::([^\]\n]{1,80}))?\]\s*<\/p>|\[(form|products)(?::([^\]\n]{1,80}))?\]/
+  @embed ~r/<p>\s*\[(form|products|booking)(?::([^\]\n]{1,80}))?\]\s*<\/p>|\[(form|products|booking)(?::([^\]\n]{1,80}))?\]/
 
   @token_salt "module-form"
   @min_seconds 2
@@ -57,6 +57,11 @@ defmodule MastheadWeb.ModuleContent do
     if "products" in on, do: products_html(site, blank_to_nil(category)), else: ""
   end
 
+  # Until there is something to book it stays away.
+  defp render("booking", _arg, site, on) do
+    if "bookings" in on and Bookings.open?(site), do: services_html(site), else: ""
+  end
+
   defp blank_to_nil(""), do: nil
   defp blank_to_nil(text), do: text
 
@@ -82,11 +87,17 @@ defmodule MastheadWeb.ModuleContent do
     |> ModuleHTML.to_html()
   end
 
+  def services_html(site) do
+    ModuleHTML.to_html(
+      BookingHTML.services(%{__changed__: nil, services: Bookings.list_services(site.id)})
+    )
+  end
+
   # ---- the form token ----
 
   # Says when the form was shown: a form sent within a moment wasn't filled in by
   # a person, and one without a token didn't come from the site at all.
-  defp token(form),
+  def token(form),
     do: Phoenix.Token.sign(MastheadWeb.Endpoint, @token_salt, {form.id, now()})
 
   def valid_token?(form, token) do
@@ -100,11 +111,22 @@ defmodule MastheadWeb.ModuleContent do
 
   # ---- the menu ----
 
-  @doc "`pages` with the catalogue after them, when the site has one to show."
+  @doc "`pages` with the catalogue and the bookings after them, when the site has them to show."
   def with_nav(pages, site, all_pages) do
-    if catalogue_in_menu?(site, all_pages),
-      do: pages ++ [virtual_page(Products.settings(site)["title"], "products")],
-      else: pages
+    catalogue =
+      if catalogue_in_menu?(site, all_pages),
+        do: [virtual_page(Products.settings(site)["title"], "products")],
+        else: []
+
+    pages ++ catalogue ++ bookings_in_menu(site, all_pages)
+  end
+
+  defp bookings_in_menu(site, all_pages) do
+    shown? =
+      Modules.on?(site, "bookings") and not Enum.any?(all_pages, &(&1.slug == "book")) and
+        Bookings.settings(site)["show_in_nav"] and Bookings.open?(site)
+
+    if shown?, do: [virtual_page(Bookings.settings(site)["title"], "book")], else: []
   end
 
   defp catalogue_in_menu?(site, all_pages) do

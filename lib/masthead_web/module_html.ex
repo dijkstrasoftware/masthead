@@ -50,6 +50,9 @@ defmodule MastheadWeb.ModuleHTML do
   :where(.mh-item-change){display:flex;gap:.9em;align-items:center}
   :where(.mh-plain-button){font:inherit;color:inherit;background:none;border:0;padding:.4em 0;text-decoration:underline;cursor:pointer}
   :where(.mh-total){font-weight:700}
+  :where(.mh-day){font-size:1.1em;margin:1.4em 0 .5em}
+  :where(.mh-slots){display:flex;flex-wrap:wrap;gap:.5em;margin:0}
+  :where(.mh-slot){padding:.45em .8em;border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:.4em;text-decoration:none;font-variant-numeric:tabular-nums}
   :where(.mh-delivery){display:grid;gap:.5em;margin:1.5em 0;padding:0;border:0}
   :where(.mh-delivery legend){font-weight:600;margin-bottom:.4em;padding:0}
   :where(.mh-delivery label){display:flex;gap:.6em;align-items:baseline}
@@ -59,7 +62,7 @@ defmodule MastheadWeb.ModuleHTML do
   def to_html(rendered), do: rendered |> Phoenix.HTML.Safe.to_iodata() |> IO.iodata_to_binary()
 
   # Theme pages have no head to put this in.
-  defp styles(assigns) do
+  def styles(assigns) do
     assigns = assign(assigns, :css, String.replace(@css, "\n", ""))
 
     ~H"""

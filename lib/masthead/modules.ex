@@ -53,9 +53,10 @@ defmodule Masthead.Modules do
       key: "bookings",
       name: "Bookings",
       summary: "Appointments and reservations",
-      description: "Let visitors pick a time that suits you both.",
+      description:
+        "Let visitors pick a time in your opening hours. Confirmations and reminders go out by email.",
       monthly: 500,
-      available: false
+      available: {:feature, "bookings"}
     }
   ]
 

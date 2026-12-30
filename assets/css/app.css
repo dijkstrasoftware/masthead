@@ -6638,3 +6638,27 @@ button.growth-num:hover { color: var(--accent); text-decoration: underline dotte
 .product-photo img { width: 120px; height: 90px; object-fit: cover; border-radius: 8px; }
 /* Not `.checkbox`: that is daisyUI's, for the box itself. */
 .form label.check-line { flex-direction: row; align-items: center; gap: 0.55rem; font-weight: 400; }
+
+/* Bookings */
+.agenda-day { margin-bottom: 1.75rem; }
+.agenda-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 1.25rem;
+  padding: 1rem 1.25rem;
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+}
+.agenda-item + .agenda-item { margin-top: 0.6rem; }
+.agenda-item p { margin: 0; overflow-wrap: anywhere; }
+.agenda-time { flex: none; width: 8rem; white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
+.agenda-what { flex: 1; min-width: 0; font-size: 0.95rem; }
+.agenda-item .agenda-note { margin-top: 0.4rem; white-space: pre-line; color: var(--fg-soft); }
+.service-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.service-form { display: grid; gap: 1rem; padding: 1rem; border: 1px solid var(--rule); border-radius: 12px; }
+.form .hours-row { display: grid; grid-template-columns: 7rem minmax(0, 1fr); align-items: center; gap: 0.75rem; }
+@media (max-width: 640px) {
+  .agenda-item { flex-wrap: wrap; gap: 0.4rem 1rem; }
+  .agenda-time { width: 100%; }
+}

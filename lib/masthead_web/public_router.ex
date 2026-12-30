@@ -33,6 +33,12 @@ defmodule MastheadWeb.PublicRouter do
     post "/shop/cart", ShopController, :change
     post "/shop/cart/add", ShopController, :add
     get "/shop/orders/:token", ShopController, :order
+    get "/book", BookingController, :index
+    get "/book/:service", BookingController, :service
+    post "/book/:service", BookingController, :book
+    get "/bookings/:token", BookingController, :show
+    post "/bookings/:token/cancel", BookingController, :cancel
+    get "/bookings/:token/calendar", BookingController, :calendar
     get "/:slug", PublicController, :show_page
   end
 end

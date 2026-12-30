@@ -166,6 +166,10 @@ defmodule Masthead.CLI.Instructions do
     connect the Stripe account, and handles orders and refunds. Ask for what you don't know:
     shipping costs, countries, where to pick up. Without this module there is no online
     payment.
+  - **bookings**, where `list_modules` has it: visitors book a time at `/book`, or where a
+    body has `[booking]`. `create_service` makes what can be booked, `update_bookings` sets
+    the hours, time zone and contact address, and `get_bookings` says what is missing. Ask
+    for the services, how long they take and the hours. A person handles the appointments.
 
   Embeds work in Markdown and `html` bodies, not in `page_options`. A theme can restyle what
   they show through its classes, which start with `mh-`.

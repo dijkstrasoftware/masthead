@@ -229,6 +229,13 @@ defmodule MastheadWeb.AdminLive.SiteModules do
         >
           See orders
         </.link>
+        <.link
+          :if={@module.key == "bookings" and @state in [:off, :past_due, :soon] and @row != nil}
+          navigate={~p"/#{@site.slug}/bookings"}
+          class="btn btn-sm"
+        >
+          See appointments
+        </.link>
       </div>
     </article>
     """

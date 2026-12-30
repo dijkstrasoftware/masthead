@@ -38,7 +38,7 @@ has to say how long data is kept. Get advice on this before launch.
 | Forms | free, 50 messages a month; unlimited with a site license | | phase 1 |
 | Products | €5 | €50 | phase 1 |
 | Ecommerce (includes Products) | €10 | €100 | built, behind `ecommerce` |
-| Bookings | €5 | €50 | coming soon |
+| Bookings | €5 | €50 | proof of concept, behind `bookings` |
 
 A module that is "coming soon" is listed, but can't be bought. Prices are set per
 deployment, like the license: `MODULE_PRODUCTS_PRICE_MONTHLY_CENTS` and so on.
@@ -175,6 +175,28 @@ or weight, partial refunds from Masthead (one made at Stripe is noted), and an o
 own registration; turn on iDEAL for connected accounts; get advice on the terms, on Masthead
 processing customers' data for the shops, and on how long orders are kept.
 
+## Bookings
+
+A proof of concept, behind `FEATURES=modules,bookings`.
+
+**Visitors** choose a service at `/book` (or where a page says `[booking]`), a free time and
+fill in their name and email. `/bookings/<token>` is the appointment's own page, to cancel it
+or add it to a calendar; it doesn't show personal details. Emails: a confirmation, a reminder
+the day before, and one when it is cancelled.
+
+**Owners** set services with a duration, hours per weekday, days off, how late and how far
+ahead one can book. Appointments are in `/<site>/bookings`, also when the module is off.
+
+**One agenda.** A site has one appointment at a time, whatever the service. Two visitors
+can't take the same time: the site's row is locked while the time is checked again.
+
+**Time.** Hours are by the clock on the site's wall, bookings are moments. Postgres does the
+conversion, summer time included.
+
+**To decide before it is sold:** several people or rooms with an agenda each, paying in
+advance through Ecommerce, syncing with Google or Outlook, moving an appointment, blocking
+part of a day, and how long customers' details are kept.
+
 ## CLI
 
 `list_modules`, and tools for forms and products, only offered when the flag is on. Buying,
@@ -187,12 +209,12 @@ orders and refunds; `get_shop` and `update_shop` do its settings.
 2. Try it with real Stripe in test mode, then a few pilot sites
 3. Ecommerce: Stripe Connect, checkout, orders, refunds, and
    swapping Products for Ecommerce (built, not tried with real Stripe)
-4. Bookings
+4. Bookings (proof of concept)
 5. Module revenue on the growth dashboard
 
 ## Trying it locally
 
-`FEATURES=modules,ecommerce mix phx.server`. In development, checkout and the billing portal are pages
+`FEATURES=modules,ecommerce,bookings mix phx.server`. In development, checkout and the billing portal are pages
 of the app itself (`Masthead.Payments.Local`): they can also fail a payment, renew and end a
 subscription. No money moves.
 
