@@ -187,6 +187,10 @@ defmodule MastheadWeb.AdminLive.SiteIndex do
     "#{host}#{suffix}"
   end
 
+  # Always the same one for a site, so that people learn to find it by color.
+  @tints ~w(blue pink violet teal amber green)
+  defp monogram_tint(site), do: "tint-" <> Enum.at(@tints, rem(site.id, length(@tints)))
+
   @impl true
   def render(assigns) do
     ~H"""
@@ -208,8 +212,13 @@ defmodule MastheadWeb.AdminLive.SiteIndex do
         <li :for={{s, idx} <- Enum.with_index(@sites)} style={"--i: #{idx}"}>
           <span class={"pill card-pill " <> site_chip_class(s)}>{site_chip_label(s)}</span>
           <.link navigate={~p"/#{s.slug}"}>
-            <strong>{s.name}</strong>
-            <span class="muted">{s.slug}.{@host}</span>
+            <span class={["monogram", monogram_tint(s)]} aria-hidden="true">
+              {String.first(s.name)}
+            </span>
+            <span class="site-card-text">
+              <strong>{s.name}</strong>
+              <span class="muted">{s.slug}.{@host}</span>
+            </span>
           </.link>
         </li>
       </ul>

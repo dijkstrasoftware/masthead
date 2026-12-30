@@ -3,11 +3,15 @@ defmodule MastheadWeb.AdminLive.SiteTheme do
   on_mount {MastheadWeb.AdminLive.Hooks, :load_site}
 
   import MastheadWeb.AdminLive.Components
+  import MastheadWeb.AdminLive.ThemePreview
   import MastheadWeb.AdminLive.SettingsFields, only: [settings_fields: 1]
 
   alias Masthead.{Actions, Modules, Sites, Themes, Uploads}
   alias Masthead.Themes.Support
-  alias MastheadWeb.AdminLive.SettingsFields
+  alias MastheadWeb.AdminLive.{ModuleNav, SettingsFields}
+
+  # From this many themes on it helps to narrow them down.
+  @many_themes 6
 
   # Token overrides are edited exactly like page options — same field types,
   # same editor (`SettingsFields`), including `object`/`list` containers. They
@@ -245,6 +249,15 @@ defmodule MastheadWeb.AdminLive.SiteTheme do
 
   defp token_fields(_theme, _site), do: []
 
+  defp filter_themes?(themes, module),
+    do: module_filters() != [] and (module != nil or length(themes) >= @many_themes)
+
+  defp shown_modules(theme), do: if(Modules.enabled?(), do: Support.supported(theme), else: [])
+
+  # The picked theme shows the colors as they are being chosen.
+  defp shown_tokens(%{id: id}, %{id: id}, tokens), do: tokens
+  defp shown_tokens(_theme, _selected, _tokens), do: %{}
+
   defp theme_path(site, nil), do: ~p"/#{site.slug}/theme"
   defp theme_path(site, key), do: ~p"/#{site.slug}/theme?#{[module: key]}"
 
@@ -275,14 +288,14 @@ defmodule MastheadWeb.AdminLive.SiteTheme do
         >
           <.error_list changeset={@changeset} show={@show_errors} />
 
-          <div class="settings-section">
+          <div class="settings-section settings-section-wide">
             <header class="settings-section-head">
-              <h2>Theme</h2>
-              <p>The rendering style applied to your public site.</p>
+              <h2>Pick a theme</h2>
+              <p>It decides how your whole site looks. You keep your pages and posts.</p>
             </header>
 
             <div class="settings-fields">
-              <div :if={module_filters() != []} class="theme-filters">
+              <div :if={filter_themes?(@themes, @module)} class="theme-filters">
                 <.link
                   :for={{name, key} <- [{"All", nil} | module_filters()]}
                   patch={theme_path(@site, key)}
@@ -311,10 +324,22 @@ defmodule MastheadWeb.AdminLive.SiteTheme do
                     checked={@selected_theme && t.id == @selected_theme.id}
                     disabled={@blocked[t.id] != [] and t.id != @site.theme_id}
                   />
-                  <span class="theme-picker-card-name">{t.name}</span>
-                  <.theme_modules :if={@blocked[t.id] == []} theme={t} />
-                  <span :if={@blocked[t.id] != []} class="theme-modules">
-                    Doesn't support {Support.names(@blocked[t.id])}
+                  <.theme_preview theme={t} tokens={shown_tokens(t, @selected_theme, @tokens)} />
+                  <span class="theme-picker-card-text">
+                    <span class="theme-picker-card-name">{t.name}</span>
+                    <span :if={t.id == @site.theme_id} class="chip chip-accent">In use</span>
+                    <span :if={@blocked[t.id] != []} class="theme-modules">
+                      Doesn't support {Support.names(@blocked[t.id])}
+                    </span>
+                    <span :if={@blocked[t.id] == []} class="theme-picker-modules">
+                      <span
+                        :for={key <- shown_modules(t)}
+                        class="theme-picker-module"
+                        title={"Works with " <> Modules.get(key).name}
+                      >
+                        <.icon name={ModuleNav.icon_name(key)} class="size-4" />
+                      </span>
+                    </span>
                   </span>
                 </label>
                 <.link
@@ -322,6 +347,8 @@ defmodule MastheadWeb.AdminLive.SiteTheme do
                   navigate={marketplace_path(@site, @module)}
                 >
                   <span class="theme-picker-card-icon" aria-hidden="true">+</span>
+                  <strong>More themes</strong>
+                  <span class="theme-modules">Browse the marketplace</span>
                 </.link>
               </fieldset>
             </div>

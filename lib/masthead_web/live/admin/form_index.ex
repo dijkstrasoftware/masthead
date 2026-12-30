@@ -71,6 +71,7 @@ defmodule MastheadWeb.AdminLive.FormIndex do
         <.row
           :for={form <- @forms}
           id={"form-#{form.id}"}
+          icon="hero-inbox"
           title={form.name}
           navigate={~p"/#{@site.slug}/forms/#{form.id}/messages"}
         >

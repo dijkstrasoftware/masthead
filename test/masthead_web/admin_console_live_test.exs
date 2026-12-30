@@ -173,7 +173,7 @@ defmodule MastheadWeb.AdminConsoleLiveTest do
   # The signed-in admin's own email also sits in the page shell, so only the
   # rows say anything about the sort.
   defp index_of(html, needle) do
-    [rows] = Regex.run(~r/<ul class="rows">.*?<\/ul>/s, html)
+    [rows] = Regex.run(~r/<ul[^>]*class="rows[^>]*>.*?<\/ul>/s, html)
     {start, _} = :binary.match(rows, needle)
     start
   end
