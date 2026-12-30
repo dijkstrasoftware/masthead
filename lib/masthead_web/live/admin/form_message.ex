@@ -47,17 +47,23 @@ defmodule MastheadWeb.AdminLive.FormMessage do
   attr :label, :string, required: true
   attr :form, :map, required: true
   attr :site, :map, required: true
+  attr :icon, :string, required: true
 
   defp neighbour(assigns) do
     ~H"""
     <.link
       :if={@id}
       navigate={~p"/#{@site.slug}/forms/#{@form.id}/messages/#{@id}"}
-      class="btn btn-sm"
+      class="btn btn-add"
+      title={@label}
     >
-      {@label}
+      <.icon name={@icon} class="size-4" />
+      <span class="btn-add-label">{@label}</span>
     </.link>
-    <button :if={is_nil(@id)} type="button" class="btn btn-sm" disabled>{@label}</button>
+    <button :if={is_nil(@id)} type="button" class="btn btn-add" title={@label} disabled>
+      <.icon name={@icon} class="size-4" />
+      <span class="btn-add-label">{@label}</span>
+    </button>
     """
   end
 
@@ -66,6 +72,10 @@ defmodule MastheadWeb.AdminLive.FormMessage do
     ~H"""
     <.shell
       title={@summary.from}
+      parents={[
+        {"Forms", ~p"/#{@site.slug}/forms"},
+        {@form.name, ~p"/#{@site.slug}/forms/#{@form.id}/messages"}
+      ]}
       site={@site}
       current_user={@current_user}
       action_count={@action_count}
@@ -73,15 +83,22 @@ defmodule MastheadWeb.AdminLive.FormMessage do
       flash={@flash}
       active={:forms}
     >
-      <nav class="message-nav" aria-label="Messages">
-        <.back_link navigate={~p"/#{@site.slug}/forms/#{@form.id}/messages"}>
-          All messages from {@form.name}
-        </.back_link>
-        <span>
-          <.neighbour id={@neighbours.newer} label="Newer" form={@form} site={@site} />
-          <.neighbour id={@neighbours.older} label="Older" form={@form} site={@site} />
-        </span>
-      </nav>
+      <:actions>
+        <.neighbour
+          id={@neighbours.newer}
+          label="Newer"
+          icon="hero-chevron-up"
+          form={@form}
+          site={@site}
+        />
+        <.neighbour
+          id={@neighbours.older}
+          label="Older"
+          icon="hero-chevron-down"
+          form={@form}
+          site={@site}
+        />
+      </:actions>
 
       <article class="message-detail">
         <header>

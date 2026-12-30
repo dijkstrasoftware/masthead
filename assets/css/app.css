@@ -505,7 +505,10 @@ code { font-family: ui-monospace, Menlo, monospace; font-size: 0.9em; background
 
 .admin-content {
   flex: 1;
-  padding: 2.25rem 2.75rem 4rem;
+  --page-head-height: 4rem;
+  --content-pad-top: 2.25rem;
+  --content-pad-x: 2.75rem;
+  padding: var(--content-pad-top) var(--content-pad-x) 4rem;
   width: 100%;
   min-width: 0;
   background: var(--bg);
@@ -516,6 +519,8 @@ code { font-family: ui-monospace, Menlo, monospace; font-size: 0.9em; background
    below the breakpoint, where the sidebar turns into an off-canvas drawer. */
 .admin-topbar { display: none; }
 .sidebar-overlay { display: none; }
+/* What is scrolled or tabbed to must not end up under the sticky page header. */
+html:has(.page-head) { scroll-padding-top: 5rem; }
 .sidebar-close { display: none; }
 
 @media (max-width: 800px) {
@@ -642,7 +647,12 @@ code { font-family: ui-monospace, Menlo, monospace; font-size: 0.9em; background
     pointer-events: auto;
   }
 
-  .admin-content { padding: 1.5rem; }
+  .admin-content {
+    --page-head-height: 3.75rem;
+    --content-pad-top: 1.5rem;
+    --content-pad-x: 1.5rem;
+    padding: 1.5rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -916,24 +926,23 @@ button.danger:hover { filter: brightness(0.92); }
 .sso-btn svg { width: 18px; height: 18px; flex: none; }
 .sso-btn:hover { background: #f9fafb; }
 
+/* The bar along the top of every admin page: where you are, and what you can
+   do there. It spans the content's padding and stays while the page scrolls. */
 .page-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 2rem;
   gap: 1rem;
-  /* Fits a row of buttons, so a header without any is just as tall. */
   box-sizing: border-box;
-  min-height: 5.375rem;
-  padding: 1.5rem 1.75rem;
-  background:
-    linear-gradient(180deg, var(--accent), var(--violet)) left / 0.4rem 100% no-repeat,
-    var(--card);
-  border: 1px solid var(--rule);
-  border-radius: 14px;
-  box-shadow: var(--shadow-sm);
-  position: relative;
-  z-index: 15;
+  height: var(--page-head-height);
+  margin: calc(-1 * var(--content-pad-top)) calc(-1 * var(--content-pad-x)) 2rem;
+  padding: 0 var(--content-pad-x);
+  background: var(--card);
+  border-bottom: 1px solid var(--rule);
+  position: sticky;
+  top: 0;
+  /* Above anything on the page that scrolls under it, below popups. */
+  z-index: 70;
 }
 /* "Who's viewing" overlapping avatars, shown right after the page title.
    Each avatar reveals the member's email in a popover on hover/focus. */
@@ -1007,33 +1016,68 @@ button.danger:hover { filter: brightness(0.92); }
 
 .page-head h1 {
   margin: 0;
-  padding-left: 0.4rem;
-  font-size: 1.55rem;
-  line-height: 1.1;
-  letter-spacing: -0.025em;
+  min-width: 0;
+  font-size: 1.2rem;
+  line-height: 1.4;
+  letter-spacing: -0.015em;
   font-weight: 600;
   color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .page-head-title {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 0.55rem;
+  gap: 0.6rem;
   min-width: 0;
 }
-.page-head .actions { display: flex; gap: 0.5rem; }
+.page-head-title > :not(h1) { flex-shrink: 0; }
+.page-head .actions { display: flex; flex-shrink: 0; gap: 0.5rem; }
 
-@media (max-width: 640px) {
-  .page-head {
-    gap: 0.75rem;
-    min-height: 4.625rem;
-    padding: 1.15rem 1.25rem;
-    margin-bottom: 1.5rem;
+/* Must be able to shrink, or a long name pushes the title off the bar. */
+.page-head-title > .breadcrumbs { flex-shrink: 1; }
+.breadcrumbs {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  font-size: 1.05rem;
+  line-height: 1.4;
+}
+.breadcrumbs a {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  color: var(--muted);
+}
+.breadcrumbs a:hover { color: var(--fg); text-decoration: none; }
+.breadcrumbs a > span:not(.breadcrumb-back) {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.breadcrumbs a::after { content: "/"; color: var(--rule-strong); }
+.breadcrumb-back { display: none; }
+
+@media (max-width: 800px) {
+  /* The sticky bar with the menu button is already there. */
+  .page-head { position: relative; top: auto; z-index: 15; margin-bottom: 1.5rem; }
+  .breadcrumbs a:not(:last-child),
+  .breadcrumbs a > span:not(.breadcrumb-back),
+  .breadcrumbs a::after { display: none; }
+  .breadcrumbs a {
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    margin: 0 -0.4rem 0 -0.75rem;
   }
-  /* Keep the title left and actions on the right (as on desktop); let the
-     title shrink/wrap rather than push the buttons off-screen. */
-  .page-head h1 { font-size: 1.3rem; min-width: 0; }
-  .page-head .actions { flex-shrink: 0; }
+  .breadcrumb-back { display: block; width: 1.25rem; height: 1.25rem; }
+}
+@media (max-width: 640px) {
+  .page-head { gap: 0.75rem; }
   /* The "Theme template" link is a nice-to-have; it crowds out the title. */
   .page-head .actions .github-btn { display: none; }
 }
@@ -2436,7 +2480,7 @@ button.danger:hover { filter: brightness(0.92); }
   flex-direction: column;
   gap: 1rem;
   position: sticky;
-  top: 1.5rem;
+  top: calc(var(--page-head-height) + 1.5rem);
 }
 /* Sticky keeps the popups inside it below the page header, so lift it for them. */
 .content-sidebar:has(.dialog-backdrop) { z-index: 1000; }
@@ -5749,7 +5793,8 @@ li:nth-child(2) > .home-flow-line::after { animation-delay: 3.2s; }
 /* The sidebar stays in view while the previews and description scroll. */
 .theme-detail-aside {
   position: sticky;
-  top: 1.5rem;
+  /* Visitors see this page without the admin's header. */
+  top: calc(var(--page-head-height, 0rem) + 1.5rem);
   display: flex;
   flex-direction: column;
   gap: 1rem;
@@ -6582,17 +6627,6 @@ button.growth-num:hover { color: var(--accent); text-decoration: underline dotte
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.message-nav {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 1rem;
-  font-size: 0.92rem;
-}
-.back-link { display: inline-flex; align-items: center; gap: 0.4rem; line-height: 1; }
-.back-link > :first-child { flex-shrink: 0; }
 .message-detail {
   padding: 1.75rem 2rem;
   background: var(--card);

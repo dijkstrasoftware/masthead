@@ -9,21 +9,12 @@ defmodule MastheadWeb.AdminLive.Components do
   alias Masthead.Accounts.User
   alias Masthead.Actions
   alias Phoenix.LiveView.JS
-
-  attr :navigate, :string, required: true
-  slot :inner_block, required: true
-
-  @doc "A link back to the list a page belongs to."
-  def back_link(assigns) do
-    ~H"""
-    <.link navigate={@navigate} class="back-link">
-      <MastheadWeb.CoreComponents.icon name="hero-arrow-left" class="size-4" />
-      <span>{render_slot(@inner_block)}</span>
-    </.link>
-    """
-  end
-
   attr :title, :string, default: nil
+
+  attr :parents, :list,
+    default: [],
+    doc: "The pages above this one as `{label, path}`, topmost first, shown before the title."
+
   attr :site, :map, default: nil
   attr :current_user, :map, default: nil
   attr :flash, :map, default: %{}
@@ -233,23 +224,24 @@ defmodule MastheadWeb.AdminLive.Components do
       </aside>
 
       <main class="admin-content">
-        <.unconfirmed_banner :if={@current_user} user={@current_user} />
-
-        <.flash_toasts flash={@flash} />
-
-        <div
+        <header
           :if={@title || @actions != [] || @title_meta != [] || @present_users != []}
           class="page-head"
         >
           <div class="page-head-title">
-            <h1 :if={@title}>{@title}</h1>
+            <.breadcrumbs :if={@parents != []} parents={@parents} />
+            <h1 :if={@title} title={@title}>{@title}</h1>
             {render_slot(@title_meta)}
             <.presence_cluster :if={@present_users != []} users={@present_users} />
           </div>
           <div class="actions">
             {render_slot(@actions)}
           </div>
-        </div>
+        </header>
+
+        <.unconfirmed_banner :if={@current_user} user={@current_user} />
+
+        <.flash_toasts flash={@flash} />
 
         {render_slot(@inner_block)}
       </main>
@@ -274,6 +266,8 @@ defmodule MastheadWeb.AdminLive.Components do
   slot :actions
   slot :title_meta
 
+  attr :parents, :list, default: []
+
   @doc """
   Chrome for the marketplace, the one page that serves signed-in users and
   visitors alike. The body is the same either way; only the frame differs —
@@ -284,7 +278,13 @@ defmodule MastheadWeb.AdminLive.Components do
 
   def marketplace_shell(assigns) do
     ~H"""
-    <.shell title={@title} current_user={@current_user} flash={@flash} active={:marketplace}>
+    <.shell
+      title={@title}
+      parents={@parents}
+      current_user={@current_user}
+      flash={@flash}
+      active={:marketplace}
+    >
       <:title_meta>{render_slot(@title_meta)}</:title_meta>
       <:actions>{render_slot(@actions)}</:actions>
       {render_slot(@inner_block)}
@@ -318,6 +318,20 @@ defmodule MastheadWeb.AdminLive.Components do
 
       <.marketing_footer />
     </div>
+    """
+  end
+
+  attr :parents, :list, required: true
+
+  # The way back up. On a phone only the nearest parent is left, as an arrow.
+  defp breadcrumbs(assigns) do
+    ~H"""
+    <nav class="breadcrumbs" aria-label="Breadcrumb">
+      <.link :for={{label, path} <- @parents} navigate={path} title={label}>
+        <MastheadWeb.CoreComponents.icon name="hero-arrow-left" class="breadcrumb-back" />
+        <span>{label}</span>
+      </.link>
+    </nav>
     """
   end
 

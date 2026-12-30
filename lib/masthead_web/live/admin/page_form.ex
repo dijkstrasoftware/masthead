@@ -675,7 +675,8 @@ defmodule MastheadWeb.AdminLive.PageForm do
   def render(assigns) do
     ~H"""
     <.shell
-      title={@page_title}
+      title={if @page, do: @page.title, else: @page_title}
+      parents={[{"Pages", ~p"/#{@site.slug}/pages"}]}
       site={@site}
       current_user={@current_user}
       action_count={@action_count}

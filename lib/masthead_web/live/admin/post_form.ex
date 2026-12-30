@@ -555,7 +555,8 @@ defmodule MastheadWeb.AdminLive.PostForm do
   def render(assigns) do
     ~H"""
     <.shell
-      title={@page_title}
+      title={if @post, do: @post.title, else: @page_title}
+      parents={[{"Posts", ~p"/#{@site.slug}/posts"}]}
       site={@site}
       current_user={@current_user}
       action_count={@action_count}

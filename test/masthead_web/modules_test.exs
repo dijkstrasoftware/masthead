@@ -285,6 +285,8 @@ defmodule MastheadWeb.ModulesTest do
       assert has_element?(view, ~s(a[href="mailto:ann@example.com?subject=Re%3A%20Contact"]))
       assert has_element?(view, ~s(a[href="#{path}/#{first.id}"]), "Older")
       assert has_element?(view, ~s(a[href="#{path}/#{third.id}"]), "Newer")
+      assert has_element?(view, ~s(.breadcrumbs a[href="/#{site.slug}/forms"]), "Forms")
+      assert has_element?(view, ~s(.breadcrumbs a[href="#{path}"]), form.name)
 
       read = for %{read_at: %DateTime{}, id: id} <- Forms.list_messages(form), do: id
       assert read == [second.id]

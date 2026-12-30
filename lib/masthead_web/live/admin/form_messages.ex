@@ -70,6 +70,7 @@ defmodule MastheadWeb.AdminLive.FormMessages do
     ~H"""
     <.shell
       title={"#{@form.name}: messages"}
+      parents={[{"Forms", ~p"/#{@site.slug}/forms"}]}
       site={@site}
       current_user={@current_user}
       action_count={@action_count}
@@ -77,22 +78,29 @@ defmodule MastheadWeb.AdminLive.FormMessages do
       flash={@flash}
       active={:forms}
     >
-      <nav class="message-nav" aria-label="Form">
-        <.back_link navigate={~p"/#{@site.slug}/forms"}>All forms</.back_link>
-        <span :if={@messages != []}>
-          <a href={~p"/#{@site.slug}/forms/#{@form.id}/messages.csv"} class="btn btn-sm">
-            Download CSV
-          </a>
-          <button
-            type="button"
-            class="btn btn-danger btn-sm"
-            phx-click="delete_all"
-            data-confirm={"Delete all #{length(@messages)} messages? This can't be undone."}
-          >
-            Delete all
-          </button>
-        </span>
-      </nav>
+      <:actions>
+        <a
+          :if={@messages != []}
+          href={~p"/#{@site.slug}/forms/#{@form.id}/messages.csv"}
+          class="btn btn-add"
+          title="Download CSV"
+        >
+          <.icon name="hero-arrow-down-tray" class="size-4" />
+          <span class="btn-add-label">Download CSV</span>
+        </a>
+        <button
+          :if={@messages != []}
+          type="button"
+          class="btn btn-danger btn-add"
+          title="Delete all"
+          phx-click="delete_all"
+          data-confirm={"Delete all #{length(@messages)} messages? This can't be undone."}
+        >
+          <.icon name="hero-trash" class="size-4" />
+          <span class="btn-add-label">Delete all</span>
+        </button>
+      </:actions>
+
       <table :if={@messages != []} class="table table-cards">
         <thead>
           <tr>

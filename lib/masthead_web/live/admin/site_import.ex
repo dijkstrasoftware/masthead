@@ -98,6 +98,7 @@ defmodule MastheadWeb.AdminLive.SiteImport do
     ~H"""
     <.shell
       title="Import site"
+      parents={[{"Settings", ~p"/#{@site.slug}/settings"}]}
       site={@site}
       current_user={@current_user}
       action_count={@action_count}

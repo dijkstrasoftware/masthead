@@ -121,6 +121,7 @@ defmodule MastheadWeb.AdminLive.FormEdit do
     ~H"""
     <.shell
       title={@title}
+      parents={[{"Forms", ~p"/#{@site.slug}/forms"}]}
       site={@site}
       current_user={@current_user}
       action_count={@action_count}

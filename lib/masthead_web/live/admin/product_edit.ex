@@ -92,6 +92,7 @@ defmodule MastheadWeb.AdminLive.ProductEdit do
     ~H"""
     <.shell
       title={@title}
+      parents={[{"Products", ~p"/#{@site.slug}/products"}]}
       site={@site}
       current_user={@current_user}
       action_count={@action_count}
