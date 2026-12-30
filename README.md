@@ -166,6 +166,16 @@ license months from the `/admin` console.
 
 Prices are created inline at checkout, so no Stripe products need to exist.
 
+### Optional — shops (Stripe Connect)
+
+With `FEATURES=modules,ecommerce`, sites can add the Ecommerce module. Each shop gets a
+Stripe account of its own and is the seller; Masthead never holds the money and takes no
+share. Besides `STRIPE_SECRET_KEY` it needs Connect switched on in the Stripe dashboard, and:
+
+| Var | Purpose |
+|---|---|
+| `STRIPE_CONNECT_WEBHOOK_SECRET` | Signing secret of a second webhook endpoint, at `https://<PHX_HOST>/webhooks/shop`, for events from **connected accounts**: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired` and `charge.refunded` |
+
 ### Optional — custom domains (Fly.io only)
 
 Custom domains get their TLS certificates through the Fly.io API, so this

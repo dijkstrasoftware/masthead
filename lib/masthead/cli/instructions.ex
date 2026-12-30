@@ -159,7 +159,13 @@ defmodule Masthead.CLI.Instructions do
   - **products**: `create_product`, published to be seen. They are listed at `/products`,
     each has a page at `/products/<slug>`, and `[products]` or `[products:<category>]` shows
     them in a body. `update_catalogue` sets the title, currency and the form its Order button
-    opens. There is no online payment. Never make up prices.
+    opens. Never make up prices.
+  - **ecommerce**, where `list_modules` has it: products with a price can be put in a cart
+    and paid online. It brings the module products along. `update_shop` sets delivery and the
+    contact address, `get_shop` says what is missing before the shop opens. A person has to
+    connect the Stripe account, and handles orders and refunds. Ask for what you don't know:
+    shipping costs, countries, where to pick up. Without this module there is no online
+    payment.
 
   Embeds work in Markdown and `html` bodies, not in `page_options`. A theme can restyle what
   they show through its classes, which start with `mh-`.

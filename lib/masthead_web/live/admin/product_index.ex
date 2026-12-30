@@ -113,7 +113,10 @@ defmodule MastheadWeb.AdminLive.ProductIndex do
               <span class={["pill", if(product.published, do: "pill-live", else: "pill-draft")]}>
                 {if product.published, do: "Published", else: "Draft"}
               </span>
-              <span :if={not product.available} class="pill pill-warn">Sold out</span>
+              <span :if={Products.Product.sold_out?(product)} class="pill pill-warn">Sold out</span>
+              <span :if={product.available and (product.stock || 0) > 0} class="muted">
+                {product.stock} left
+              </span>
             </td>
             <td class="actions-cell">
               <div class="row-actions">

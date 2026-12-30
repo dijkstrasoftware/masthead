@@ -20,6 +20,7 @@ defmodule MastheadWeb.AdminLive.ProductEdit do
        title: title,
        product: product,
        currency: Products.settings(socket.assigns.site)["currency"],
+       shop?: Masthead.Modules.on?(socket.assigns.site, "ecommerce"),
        categories: socket.assigns.site.id |> Products.list_products() |> Products.categories(),
        slug: product.slug
      )
@@ -228,6 +229,20 @@ defmodule MastheadWeb.AdminLive.ProductEdit do
                 value="true"
                 checked={@form[:available].value in [true, "true"]}
               /> Available; untick when it is sold out
+            </label>
+            <label :if={@shop? or @form[:stock].value not in [nil, ""]}>
+              In stock
+              <input
+                type="number"
+                name="product[stock]"
+                value={@form[:stock].value}
+                min="0"
+                phx-debounce="blur"
+              />
+              <small>
+                Orders are taken off it, and at 0 it is sold out. Leave it empty to not count.
+              </small>
+              <.error field={@form[:stock]} />
             </label>
             <label>
               Address

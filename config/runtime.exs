@@ -50,6 +50,7 @@ end
 
 if config_env() != :test and System.get_env("STRIPE_SECRET_KEY") do
   config :masthead, :payments, Masthead.Payments.Stripe
+  config :masthead, :shop_payments, Masthead.Shop.Stripe
 end
 
 if config_env() == :prod do

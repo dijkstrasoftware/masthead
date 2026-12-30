@@ -10,8 +10,9 @@ defmodule Masthead.StripePaymentsTest do
 
     def call(conn, test) do
       {:ok, body, conn} = read_body(conn)
-      send(test, {conn.method, conn.request_path, URI.decode_query(body)})
-      {status, answer} = answer(conn.method, conn.request_path)
+      "/v1" <> path = conn.request_path
+      send(test, {conn.method, path, URI.decode_query(body)})
+      {status, answer} = answer(conn.method, path)
 
       conn
       |> put_resp_content_type("application/json")

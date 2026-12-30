@@ -17,10 +17,22 @@ defmodule MastheadWeb.WebhookController do
 
   require Logger
 
-  alias Masthead.Licenses
+  alias Masthead.{Licenses, Orders}
 
+  @doc "What sites pay Masthead."
   def payments(conn, _params) do
-    case Licenses.handle_webhook(conn.assigns[:raw_body] || "", conn.req_headers) do
+    body = conn.assigns[:raw_body] || ""
+    answer(conn, Licenses.handle_webhook(body, conn.req_headers))
+  end
+
+  @doc "What customers pay a site's shop."
+  def shop(conn, _params) do
+    body = conn.assigns[:raw_body] || ""
+    answer(conn, Orders.handle_webhook(body, conn.req_headers))
+  end
+
+  defp answer(conn, result) do
+    case result do
       :ok -> send_resp(conn, 200, "")
       {:ok, _site} -> send_resp(conn, 200, "")
       {:error, reason} -> reject(conn, reason)

@@ -3,10 +3,10 @@ defmodule Masthead.CLI.ModuleTools do
   The CLI's tools for modules, offered while the `modules` feature is on. Same shape
   as `Masthead.CLI.Tools`, which runs them.
 
-  Not here on purpose: buying and cancelling, and what visitors sent with a form.
-  Those stay with a person in the admin.
+  Not here on purpose: buying and cancelling, what visitors sent with a form, and a shop's
+  orders, refunds and Stripe account. Those stay with a person in the admin.
   """
-  alias Masthead.{Forms, Modules, Products, Uploads}
+  alias Masthead.{Forms, Modules, Products, Shop, Uploads}
   alias Masthead.Forms.Field
 
   @string %{type: "string"}
@@ -53,7 +53,28 @@ defmodule Masthead.CLI.ModuleTools do
     },
     available: %{type: "boolean", description: "false shows it as sold out."},
     published: %{type: "boolean", description: "Drafts (false, the default) aren't public."},
-    position: %{type: "integer", description: "Lower comes first."}
+    position: %{type: "integer", description: "Lower comes first."},
+    stock: %{
+      type: ["integer", "null"],
+      description: "How many are left. Orders are taken off it; null doesn't count."
+    }
+  }
+
+  @shop %{
+    email: %{type: "string", description: "Where customers can reach the shop. They see it."},
+    terms_page: %{
+      type: ["string", "null"],
+      description: "Slug of the published page with the terms, linked in the cart."
+    },
+    pickup: %{type: "boolean", description: "Whether orders can be picked up."},
+    pickup_info: %{type: "string", description: "Where and when."},
+    shipping: %{type: "boolean", description: "Whether orders are shipped."},
+    shipping_price: %{type: "string", description: "Per order, such as 4.95."},
+    countries: %{
+      type: "array",
+      description: "Where to ship to.",
+      items: %{type: "string", enum: Shop.countries()}
+    }
   }
 
   @catalogue %{
@@ -65,6 +86,13 @@ defmodule Masthead.CLI.ModuleTools do
       description: "Slug of the form the Order button opens; null for no button."
     }
   }
+
+  @shop_tools [
+    {:read, "get_shop", "The shop's settings, whether it is open, and what is missing for that.",
+     %{}, []},
+    {:write, "update_shop",
+     "Changes the shop's delivery and contact settings. Only what is given changes.", @shop, []}
+  ]
 
   @tools [
     {:read, "list_modules",
@@ -87,7 +115,13 @@ defmodule Masthead.CLI.ModuleTools do
     {:write, "delete_product", "Deletes a product for good.", %{product: @ref}, ["product"]}
   ]
 
-  def tools, do: if(Modules.enabled?(), do: @tools, else: [])
+  def tools do
+    cond do
+      not Modules.enabled?() -> []
+      Modules.for_sale?("ecommerce") -> @tools ++ @shop_tools
+      true -> @tools
+    end
+  end
 
   def run("list_modules", site, _input) do
     on = for module <- Modules.list_on(site), do: module.key
@@ -159,6 +193,34 @@ defmodule Masthead.CLI.ModuleTools do
          {:ok, product} <- find(Products.list_products(site.id), ref, "product"),
          {:ok, _product} <- Products.delete_product(product),
          do: {:ok, %{deleted: product.slug}}
+  end
+
+  def run("get_shop", site, _input) do
+    with :ok <- check_on(site, "ecommerce"), do: {:ok, shop_view(site)}
+  end
+
+  def run("update_shop", site, input) do
+    with :ok <- check_on(site, "ecommerce"),
+         {:ok, _row} <- update_shop(site, input),
+         do: {:ok, shop_view(site)}
+  end
+
+  defp update_shop(site, input) do
+    with {:error, errors} <- Shop.update_settings(site, input),
+         do: {:error, Enum.map_join(errors, "; ", fn {key, message} -> "#{key}: #{message}" end)}
+  end
+
+  # Without the account: an agent has no use for it.
+  defp shop_view(site) do
+    settings = Shop.settings(site)
+
+    settings
+    |> Map.drop(~w(account_id account_ready shipping_cents))
+    |> Map.merge(%{
+      "shipping_price" => Products.Product.decimal(settings["shipping_cents"]),
+      "open" => Shop.open?(site),
+      "missing" => Shop.missing(settings)
+    })
   end
 
   defp check_on(site, key) do
@@ -257,7 +319,7 @@ defmodule Masthead.CLI.ModuleTools do
     product
     |> Map.take(
       [:id, :name, :slug, :summary, :description, :category, :image_ids] ++
-        [:available, :published, :position]
+        [:available, :published, :position, :stock]
     )
     |> Map.merge(%{
       price: if(product.price_cents, do: Products.Product.price_text(product)),

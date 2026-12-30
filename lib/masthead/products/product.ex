@@ -18,6 +18,8 @@ defmodule Masthead.Products.Product do
     field :category, :string, default: ""
     field :image_ids, {:array, :integer}, default: []
     field :available, :boolean, default: true
+    # How many are left; nil when that isn't counted.
+    field :stock, :integer
     field :published, :boolean, default: false
     field :position, :integer, default: 0
     timestamps(type: :utc_datetime)
@@ -41,6 +43,8 @@ defmodule Masthead.Products.Product do
       ],
       empty_values: []
     )
+    |> cast(attrs, [:stock])
+    |> validate_number(:stock, greater_than_or_equal_to: 0, less_than: 1_000_000)
     |> trim([:name, :summary, :description, :category])
     |> validate_required([:name])
     |> validate_length(:name, max: 150)
@@ -60,6 +64,8 @@ defmodule Masthead.Products.Product do
       message: "another product has this address"
     )
   end
+
+  def sold_out?(%__MODULE__{} = product), do: not product.available or product.stock == 0
 
   defp trim(changeset, fields),
     do: Enum.reduce(fields, changeset, &update_change(&2, &1, fn text -> trimmed(text) end))

@@ -7,9 +7,11 @@ defmodule MastheadWeb.PublicModuleController do
   """
   use MastheadWeb, :controller
 
-  alias Masthead.{Content, Forms, Modules, Products}
-  alias Masthead.Themes.Renderer
-  alias MastheadWeb.{ModuleContent, ModuleHTML, PublicController, ViewTracker}
+  import MastheadWeb.ModulePage, only: [show: 4, hand_over: 2]
+
+  alias Masthead.{Content, Forms, Modules, Products, Shop}
+  alias Masthead.Products.Product
+  alias MastheadWeb.{ModuleContent, ModuleHTML, ShopController, ViewTracker}
 
   @no_room "This form can't take messages right now. Please try again next month, or get in touch another way."
   @too_many "You have sent several messages already. Please wait a few minutes."
@@ -32,22 +34,34 @@ defmodule MastheadWeb.PublicModuleController do
     current = Enum.find(categories, &(&1 == category))
 
     filters = ModuleHTML.filters(%{__changed__: nil, categories: categories, current: current})
-    body = ModuleHTML.to_html(filters) <> ModuleContent.products_html(site, current)
+
+    body =
+      cart_link(conn) <>
+        ModuleHTML.to_html(filters) <> ModuleContent.products_html(site, current)
 
     show(conn, Products.settings(site)["title"], "products", body)
   end
+
+  defp cart_link(conn) do
+    count = ShopController.cart_count(conn)
+    if count > 0 and Shop.open?(conn.assigns.current_site), do: cart_link_html(count), else: ""
+  end
+
+  defp cart_link_html(count),
+    do: ModuleHTML.to_html(ModuleHTML.cart_link(%{__changed__: nil, count: count}))
 
   def product(conn, %{"slug" => slug}) do
     site = conn.assigns.current_site
     product = if Modules.on?(site, "products"), do: Products.get_published(site.id, slug)
 
     if product,
-      do: show(conn, product.name, "products/" <> slug, product_html(site, product)),
+      do: show(conn, product.name, "products/" <> slug, product_html(conn, site, product)),
       else: hand_over(conn, "products/" <> slug)
   end
 
-  defp product_html(site, product) do
+  defp product_html(conn, site, product) do
     settings = Products.settings(site)
+    buyable? = buyable?(site, product)
 
     %{
       __changed__: nil,
@@ -55,10 +69,16 @@ defmodule MastheadWeb.PublicModuleController do
       images: Products.image_urls(site.id, [product])[product.id],
       price: Products.format_price(product.price_cents, settings["currency"]),
       description: Content.render_body(product.description, "markdown"),
-      order_path: order_path(site, settings["order_form"], product)
+      buyable?: buyable?,
+      order_path: if(not buyable?, do: order_path(site, settings["order_form"], product))
     }
     |> ModuleHTML.product()
     |> ModuleHTML.to_html()
+    |> then(&(cart_link(conn) <> &1))
+  end
+
+  defp buyable?(site, product) do
+    not Product.sold_out?(product) and (product.price_cents || 0) > 0 and Shop.open?(site)
   end
 
   defp order_path(_site, slug, _product) when slug in [nil, ""], do: nil
@@ -133,57 +153,6 @@ defmodule MastheadWeb.PublicModuleController do
   end
 
   defp show_form(conn, form, body), do: show(conn, form.name, "forms/" <> form.slug, body)
-
-  # ---- showing ----
-
-  defp show(conn, title, path, body) do
-    site = conn.assigns.current_site
-    published = Content.list_published_pages(site.id)
-
-    html =
-      Renderer.render_page(%{
-        site: site,
-        page: ModuleContent.virtual_page(title, path),
-        pages: PublicController.nav_pages(site, published),
-        posts: Content.list_published_posts(site.id),
-        body_html: ~s(<h1 class="mh-title">#{Plug.HTML.html_escape(title)}</h1>) <> body
-      })
-
-    conn
-    |> ViewTracker.call([])
-    |> put_resp_content_type("text/html")
-    |> send_resp(conn.status || 200, single_title(html, title))
-  end
-
-  # Some themes put a page's title above it and others leave that to the page. The
-  # heading here is only for the second kind.
-  defp single_title(html, title) do
-    ours = ~s(<h1 class="mh-title">#{Plug.HTML.html_escape(title)}</h1>)
-
-    if theme_title?(String.replace(html, ours, ""), title),
-      do: String.replace(html, ours, ""),
-      else: html
-  end
-
-  defp theme_title?(html, title) do
-    ~r/<h1[^>]*>(.*?)<\/h1>/s
-    |> Regex.scan(html, capture: :all_but_first)
-    |> Enum.any?(fn [heading] -> plain(heading) == title end)
-  end
-
-  defp plain(html) do
-    html
-    |> String.replace(~r/<[^>]*>/, "")
-    |> Masthead.Themes.Sandbox.html_unescape()
-    |> String.trim()
-  end
-
-  # The page the owner has there, or the theme's 404.
-  defp hand_over(conn, slug) do
-    conn
-    |> Map.update!(:params, &Map.put(&1, "slug", slug))
-    |> PublicController.call(PublicController.init(:show_page))
-  end
 
   defp text(value) when is_binary(value) and value != "", do: String.slice(value, 0, 2000)
   defp text(_value), do: nil

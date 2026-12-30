@@ -37,7 +37,7 @@ has to say how long data is kept. Get advice on this before launch.
 |---|---|---|---|
 | Forms | free, 50 messages a month; unlimited with a site license | | phase 1 |
 | Products | €5 | €50 | phase 1 |
-| Ecommerce (includes Products) | €10 | €100 | coming soon |
+| Ecommerce (includes Products) | €10 | €100 | built, behind `ecommerce` |
 | Bookings | €5 | €50 | coming soon |
 
 A module that is "coming soon" is listed, but can't be bought. Prices are set per
@@ -143,23 +143,56 @@ so that no message disappears unnoticed.
 **Products.** Name, photos, price, category, description, sold out, order. An optional
 "order" button leads to one of the site's forms.
 
+## Ecommerce
+
+Behind a feature of its own, `FEATURES=modules,ecommerce`; without it the module stays
+"coming soon".
+
+**Money.** Each shop connects a Stripe account of its own (Connect, Accounts v2, with
+Stripe's full dashboard). Payments are direct charges on that account: the shop is the
+seller, pays Stripe's fees and carries refunds and disputes. Masthead takes no share.
+
+**Buying.** `/shop/cart` holds the cart, in the visitor's session. "Order and pay" makes the
+order and sends the customer to Stripe Checkout, which asks for name, email, phone and
+address. `/shop/orders/<token>` then says how the order stands, without personal details.
+
+**Stock** is optional per product. It is reserved while someone pays, for half an hour, and
+comes back when they don't. One visitor can have five unpaid orders.
+
+**No order may get lost.** The payment is written down by whichever comes first: Stripe's
+webhook, the customer returning, or a job that asks Stripe after 35 minutes.
+
+**Orders** (`/<site>/orders`): what to send to whom, mark as sent or ready, refund in full,
+delete. Members and customers get emails; the customer's come in the shop's name and are
+answered to the shop. Orders stay readable when the module is off.
+
+**On the bill** Ecommerce replaces Products: that line goes, and its unused days are taken off.
+
+**Not in it yet:** VAT and invoices, discounts, product variants, shipping costs per country
+or weight, partial refunds from Masthead (one made at Stripe is noted), and an order export.
+
+**Before the first real shop:** go through it with Stripe in test mode, including a shop's
+own registration; turn on iDEAL for connected accounts; get advice on the terms, on Masthead
+processing customers' data for the shops, and on how long orders are kept.
+
 ## CLI
 
 `list_modules`, and tools for forms and products, only offered when the flag is on. Buying,
-cancelling and reading visitors' messages stay with a person.
+cancelling and reading visitors' messages stay with a person. So do a shop's Stripe account,
+orders and refunds; `get_shop` and `update_shop` do its settings.
 
 ## Phases
 
 1. Module layer, Forms, Products
 2. Try it with real Stripe in test mode, then a few pilot sites
 3. Ecommerce: Stripe Connect, checkout, orders, refunds, and
-   swapping Products for Ecommerce
+   swapping Products for Ecommerce (built, not tried with real Stripe)
 4. Bookings
 5. Module revenue on the growth dashboard
 
 ## Trying it locally
 
-`FEATURES=modules mix phx.server`. In development, checkout and the billing portal are pages
+`FEATURES=modules,ecommerce mix phx.server`. In development, checkout and the billing portal are pages
 of the app itself (`Masthead.Payments.Local`): they can also fail a payment, renew and end a
 subscription. No money moves.
 

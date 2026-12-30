@@ -71,11 +71,14 @@ defmodule MastheadWeb.Router do
       post "/checkout", DevBillingController, :pay
       get "/billing", DevBillingController, :portal
       post "/billing", DevBillingController, :act
+      get "/shop-checkout/:token", DevShopController, :checkout
+      post "/shop-checkout/:token", DevShopController, :pay
     end
   end
 
   scope "/webhooks", MastheadWeb do
     post "/payments", WebhookController, :payments
+    post "/shop", WebhookController, :shop
   end
 
   scope "/", MastheadWeb do
@@ -199,6 +202,9 @@ defmodule MastheadWeb.Router do
       live "/:site_slug/products", AdminLive.ProductIndex, :index
       live "/:site_slug/products/new", AdminLive.ProductEdit, :new
       live "/:site_slug/products/:id/edit", AdminLive.ProductEdit, :edit
+      live "/:site_slug/orders", AdminLive.OrderIndex, :index
+      live "/:site_slug/orders/:id", AdminLive.OrderShow, :show
+      live "/:site_slug/shop", AdminLive.ShopSettings, :edit
 
       live "/:site_slug/posts", AdminLive.PostIndex, :index
       live "/:site_slug/posts/new", AdminLive.PostForm, :new
