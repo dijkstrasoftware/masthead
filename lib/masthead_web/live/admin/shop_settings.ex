@@ -7,6 +7,7 @@ defmodule MastheadWeb.AdminLive.ShopSettings do
   import MastheadWeb.AdminLive.Components
   alias Masthead.{Content, Products, Shop}
   alias Masthead.Products.Product
+  alias Phoenix.LiveView.JS
 
   @impl true
   def mount(_params, _session, socket) do
@@ -28,8 +29,30 @@ defmodule MastheadWeb.AdminLive.ShopSettings do
   defp reload(socket) do
     settings = Shop.settings(socket.assigns.site)
     typed = Map.put(settings, "shipping_price", Product.decimal(settings["shipping_cents"]))
-    assign(socket, settings: settings, typed: typed, missing: Shop.missing(settings))
+
+    assign(socket,
+      settings: settings,
+      typed: typed,
+      missing: Shop.missing(settings),
+      account: account(settings)
+    )
   end
+
+  # How the Stripe account stands, as `{pill class, label, explanation}`.
+  defp account(%{"account_ready" => true}),
+    do: {"pill-ok", "Connected", "You can receive payments."}
+
+  defp account(%{"account_id" => nil}),
+    do: {"pill-warn", "Not connected", "Connect Stripe to receive payments."}
+
+  defp account(_started) do
+    {"pill-warn", "Not finished",
+     "Stripe needs more information before you can receive payments, or is still checking it."}
+  end
+
+  defp country_names([]), do: "None yet"
+  defp country_names(codes) when length(codes) > 4, do: "#{length(codes)} countries"
+  defp country_names(codes), do: Enum.map_join(codes, ", ", &Shop.country_name/1)
 
   @impl true
   def handle_event("connect", _params, socket) do
@@ -105,38 +128,41 @@ defmodule MastheadWeb.AdminLive.ShopSettings do
             </p>
           </header>
           <div class="settings-fields">
-            <p :if={@settings["account_ready"]}>
-              <span class="pill pill-ok">Connected</span>
-              You can receive payments.
-              See your payouts and payment methods in the <a
-                href="https://dashboard.stripe.com"
-                target="_blank"
-                rel="noopener"
-              >Stripe dashboard</a>.
-            </p>
-            <p :if={@settings["account_id"] != nil and not @settings["account_ready"]}>
-              <span class="pill pill-warn">Not finished</span>
-              Stripe needs more information before you can receive payments, or is still checking it.
-            </p>
-            <div class="row-actions">
-              <button
-                :if={not @settings["account_ready"]}
-                type="button"
-                class="btn btn-primary"
-                phx-click="connect"
-                phx-disable-with="One moment…"
-              >
-                {if @settings["account_id"], do: "Continue with Stripe", else: "Connect Stripe"}
-              </button>
-              <button
-                :if={@settings["account_id"]}
-                type="button"
-                class="btn"
-                phx-click="disconnect"
-                data-confirm="Disconnect this Stripe account? Your shop closes until you connect one again. The account itself stays yours."
-              >
-                Disconnect
-              </button>
+            <div class="domain-summary">
+              <div>
+                <span class={["pill", elem(@account, 0)]}>{elem(@account, 1)}</span>
+                <p class="muted">
+                  {elem(@account, 2)}
+                  <a
+                    :if={@settings["account_ready"]}
+                    href="https://dashboard.stripe.com"
+                    target="_blank"
+                    rel="noopener"
+                  >
+                    Open the Stripe dashboard
+                  </a>
+                </p>
+              </div>
+              <div class="row-actions">
+                <button
+                  :if={@settings["account_id"]}
+                  type="button"
+                  class="btn"
+                  phx-click="disconnect"
+                  data-confirm="Disconnect this Stripe account? Your shop closes until you connect one again. The account itself stays yours."
+                >
+                  Disconnect
+                </button>
+                <button
+                  :if={not @settings["account_ready"]}
+                  type="button"
+                  class="btn btn-primary"
+                  phx-click="connect"
+                  phx-disable-with="One moment…"
+                >
+                  {if @settings["account_id"], do: "Continue with Stripe", else: "Connect Stripe"}
+                </button>
+              </div>
             </div>
           </div>
         </section>
@@ -153,7 +179,7 @@ defmodule MastheadWeb.AdminLive.ShopSettings do
               <input type="checkbox" name="shop[pickup]" value="true" checked={@typed["pickup"]} />
               Customers can pick up their order
             </label>
-            <label>
+            <label class="needs-pickup">
               Where and when to pick it up
               <input
                 type="text"
@@ -167,7 +193,7 @@ defmodule MastheadWeb.AdminLive.ShopSettings do
               <input type="checkbox" name="shop[shipping]" value="true" checked={@typed["shipping"]} />
               I ship orders
             </label>
-            <label>
+            <label class="needs-shipping">
               Shipping costs per order in {@currency}
               <input
                 type="text"
@@ -177,18 +203,27 @@ defmodule MastheadWeb.AdminLive.ShopSettings do
               />
               <.error message={@errors["shipping_price"]} />
             </label>
-            <fieldset class="country-list">
-              <legend>Countries you ship to</legend>
-              <label :for={code <- Shop.countries()} class="check-line">
-                <input
-                  type="checkbox"
-                  name="shop[countries][]"
-                  value={code}
-                  checked={code in @typed["countries"]}
-                />
-                {Shop.country_name(code)}
-              </label>
-            </fieldset>
+            <details
+              id="shop-countries"
+              class="country-list needs-shipping"
+              phx-mounted={JS.ignore_attributes(["open"])}
+            >
+              <summary>
+                <span>Countries you ship to</span>
+                <span class="muted">{country_names(@typed["countries"])}</span>
+              </summary>
+              <div>
+                <label :for={code <- Shop.countries()} class="check-line">
+                  <input
+                    type="checkbox"
+                    name="shop[countries][]"
+                    value={code}
+                    checked={code in @typed["countries"]}
+                  />
+                  {Shop.country_name(code)}
+                </label>
+              </div>
+            </details>
             <.error message={@errors["countries"]} />
           </div>
         </section>
