@@ -516,8 +516,6 @@ code { font-family: ui-monospace, Menlo, monospace; font-size: 0.9em; background
   --shadow-sm: none;
 }
 
-body:has(> .admin-shell, > * > .admin-shell) { background: var(--card); }
-
 .admin-content {
   flex: 1;
   --content-pad-top: 2.75rem;
@@ -525,7 +523,6 @@ body:has(> .admin-shell, > * > .admin-shell) { background: var(--card); }
   padding: var(--content-pad-top) var(--content-pad-x) 5rem;
   width: 100%;
   min-width: 0;
-  background: var(--card);
 }
 /* The column everything on a page lines up in. */
 .page { margin: 0 auto; max-width: 66rem; }
@@ -2152,7 +2149,7 @@ a.row-title:focus-visible::after { outline: 2px solid var(--accent); outline-off
   justify-content: flex-end;
   gap: 0.6rem;
   padding: 0.9rem 0;
-  background: var(--card);
+  background: var(--bg);
   border-top: 1px solid var(--rule);
 }
 .editor-bar { justify-content: space-between; }
