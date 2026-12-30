@@ -9,6 +9,38 @@ defmodule MastheadWeb.AdminLive.Components do
   alias Masthead.Accounts.User
   alias Masthead.Actions
   alias Phoenix.LiveView.JS
+
+  # Every part of the admin has an icon and a color of its own.
+  @areas %{
+    overview: {"hero-home", "blue"},
+    stats: {"hero-chart-bar", "violet"},
+    checklist: {"hero-check-circle", "green"},
+    posts: {"hero-pencil-square", "pink"},
+    pages: {"hero-document-text", "violet"},
+    uploads: {"hero-photo", "teal"},
+    forms: {"hero-inbox", "blue"},
+    products: {"hero-shopping-bag", "amber"},
+    orders: {"hero-credit-card", "green"},
+    bookings: {"hero-calendar-days", "pink"},
+    theme: {"hero-paint-brush", "violet"},
+    users: {"hero-users", "teal"},
+    modules: {"hero-puzzle-piece", "amber"},
+    settings: {"hero-cog-6-tooth", "blue"},
+    sites: {"hero-squares-2x2", "blue"},
+    marketplace: {"hero-building-storefront", "pink"},
+    themes: {"hero-paint-brush", "violet"},
+    account: {"hero-user-circle", "teal"},
+    admin: {"hero-shield-check", "violet"},
+    growth: {"hero-chart-bar", "green"}
+  }
+
+  defp area_icon(active), do: elem(Map.get(@areas, active, {nil, nil}), 0)
+
+  @doc "The class for the color of a part of the admin, named as `active` in `shell/1`."
+  def tint_class(active), do: "tint-" <> area_tint(active)
+
+  defp area_tint(active), do: elem(Map.get(@areas, active, {nil, "blue"}), 1)
+
   attr :title, :string, default: nil
 
   attr :parents, :list,
@@ -230,11 +262,12 @@ defmodule MastheadWeb.AdminLive.Components do
       </aside>
 
       <main class="admin-content">
-        <div class={["page", "page-#{@width}"]}>
+        <div class={["page", "page-#{@width}", tint_class(@active)]}>
           <header
             :if={@title || @actions != [] || @title_meta != [] || @present_users != []}
             class="page-head"
           >
+            <.tile :if={area_icon(@active)} icon={area_icon(@active)} class="page-head-icon" />
             <div class="page-head-text">
               <.breadcrumbs :if={@parents != []} parents={@parents} />
               <div class="page-head-title">
@@ -264,6 +297,18 @@ defmodule MastheadWeb.AdminLive.Components do
         site={@site}
       />
     </div>
+    """
+  end
+
+  attr :icon, :string, required: true
+  attr :class, :any, default: nil, doc: "`tint-pink` and such for another color than the page's"
+
+  @doc "An icon on a small square in the color of the page."
+  def tile(assigns) do
+    ~H"""
+    <span class={["tile", @class]} aria-hidden="true">
+      <MastheadWeb.CoreComponents.icon name={@icon} class="tile-icon" />
+    </span>
     """
   end
 
@@ -698,15 +743,21 @@ defmodule MastheadWeb.AdminLive.Components do
   end
 
   attr :id, :string, default: nil
+  attr :class, :any, default: nil
   slot :inner_block, required: true
 
   @doc "A list of things, as `row/1`s in one box."
-  def rows(assigns), do: ~H|<ul id={@id} class="rows">{render_slot(@inner_block)}</ul>|
+  def rows(assigns) do
+    ~H"""
+    <ul id={@id} class={["rows", @class]}>{render_slot(@inner_block)}</ul>
+    """
+  end
 
   attr :id, :string, required: true
   attr :title, :string, required: true
   attr :navigate, :string, default: nil, doc: "where the whole row leads"
   attr :class, :any, default: nil
+  attr :icon, :string, default: nil, doc: "for a tile where there is no picture"
   slot :media, doc: "a small picture before the text"
   slot :badge, doc: "beside the title"
   slot :inner_block, doc: "the details under the title"
@@ -718,6 +769,7 @@ defmodule MastheadWeb.AdminLive.Components do
     ~H"""
     <li id={@id} class={["row", @class]}>
       <div :if={@media != []} class="row-media">{render_slot(@media)}</div>
+      <.tile :if={@media == [] and @icon != nil} icon={@icon} />
       <div class="row-text">
         <.link :if={@navigate} navigate={@navigate} class="row-title">{@title}</.link>
         <span :if={@navigate == nil} class="row-title">{@title}</span>

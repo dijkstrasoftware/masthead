@@ -270,7 +270,7 @@ defmodule MastheadWeb.AdminLive.SiteUsers do
       />
 
       <.rows :if={@view == :members and @rows != []}>
-        <.row :for={m <- @rows} id={"member-#{m.id}"} title={m.email}>
+        <.row :for={m <- @rows} id={"member-#{m.id}"} icon="hero-user" title={m.email}>
           <:badge>
             <span :if={m.id == @current_user.id} class="chip chip-neutral chip-you">You</span>
           </:badge>
@@ -300,7 +300,7 @@ defmodule MastheadWeb.AdminLive.SiteUsers do
       </.rows>
 
       <.rows :if={@view == :invitations and @rows != []}>
-        <.row :for={i <- @rows} id={"invitation-#{i.id}"} title={i.email}>
+        <.row :for={i <- @rows} id={"invitation-#{i.id}"} icon="hero-envelope" title={i.email}>
           <span>Invited <.relative_time at={i.inserted_at} /></span>
           <:meta><span class="pill pill-draft">Invited</span></:meta>
           <:menu>

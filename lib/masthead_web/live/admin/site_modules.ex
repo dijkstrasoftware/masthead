@@ -156,7 +156,10 @@ defmodule MastheadWeb.AdminLive.SiteModules do
     assigns = assign(assigns, state: state, pill: pill(state), detail: detail(state, assigns.row))
 
     ~H"""
-    <article class="module-card" id={"module-#{@module.key}"}>
+    <article
+      class={["module-card", tint_class(ModuleNav.area(@module.key))]}
+      id={"module-#{@module.key}"}
+    >
       <div class="module-card-head">
         <span class="format-icon">
           <.icon name={ModuleNav.icon_name(@module.key)} class="module-icon" />

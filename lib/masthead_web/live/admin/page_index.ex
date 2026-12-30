@@ -160,6 +160,7 @@ defmodule MastheadWeb.AdminLive.PageIndex do
         <.row
           :for={p <- @pages}
           id={"page-#{p.id}"}
+          icon="hero-document-text"
           title={p.title}
           navigate={~p"/#{@site.slug}/pages/#{p.id}/edit"}
         >
