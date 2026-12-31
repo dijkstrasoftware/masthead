@@ -3,11 +3,12 @@ defmodule Masthead.CLI.ModuleTools do
   The CLI's tools for modules, offered while the `modules` feature is on. Same shape
   as `Masthead.CLI.Tools`, which runs them.
 
-  Not here on purpose: buying and cancelling, and what visitors sent with a form.
-  Those stay with a person in the admin.
+  Not here on purpose: buying and cancelling, what visitors sent with a form, and a shop's
+  orders, refunds and Stripe account. Those stay with a person in the admin.
   """
-  alias Masthead.{Forms, Modules, Products, Uploads}
+  alias Masthead.{Forms, Modules, Products, Shop, Themes, Uploads}
   alias Masthead.Forms.Field
+  alias Masthead.Themes.{Choices, Manifest, OptionValues, Support}
 
   @string %{type: "string"}
   @boolean %{type: "boolean"}
@@ -20,6 +21,10 @@ defmodule Masthead.CLI.ModuleTools do
     button_label: @string,
     success_message: %{type: "string", description: "Shown after sending."},
     notify: %{type: "boolean", description: "Email each message to the members; true by default."},
+    form_options: %{
+      type: "object",
+      description: "Values for the theme's form_options (get_theme)."
+    },
     fields: %{
       type: "array",
       description: "All of its fields, in order.",
@@ -53,33 +58,57 @@ defmodule Masthead.CLI.ModuleTools do
     },
     available: %{type: "boolean", description: "false shows it as sold out."},
     published: %{type: "boolean", description: "Drafts (false, the default) aren't public."},
-    position: %{type: "integer", description: "Lower comes first."}
-  }
-
-  @catalogue %{
-    title: %{type: "string", description: "The heading of /products, and its name in the menu."},
-    currency: %{type: "string", enum: Products.currencies()},
-    show_in_nav: %{type: "boolean", description: "Whether /products is in the site's menu."},
-    order_form: %{
-      type: ["string", "null"],
-      description: "Slug of the form the Order button opens; null for no button."
+    position: %{type: "integer", description: "Lower comes first."},
+    product_options: %{
+      type: "object",
+      description: "Values for the theme's product_options (get_theme)."
+    },
+    stock: %{
+      type: ["integer", "null"],
+      description: "How many are left. Orders are taken off it; null doesn't count."
     }
   }
 
+  @shop %{
+    email: %{type: "string", description: "Where customers can reach the shop. They see it."},
+    terms_page: %{
+      type: ["string", "null"],
+      description: "Slug of the published page with the terms, linked in the cart."
+    },
+    pickup: %{type: "boolean", description: "Whether orders can be picked up."},
+    pickup_info: %{type: "string", description: "Where and when."},
+    shipping: %{type: "boolean", description: "Whether orders are shipped."},
+    shipping_price: %{type: "string", description: "Per order, such as 4.95."},
+    countries: %{
+      type: "array",
+      description: "Where to ship to.",
+      items: %{type: "string", enum: Shop.countries()}
+    }
+  }
+
+  @catalogue %{currency: %{type: "string", enum: Products.currencies()}}
+
+  @shop_tools [
+    {:read, "get_shop", "The shop's settings, whether it is open, and what is missing for that.",
+     %{}, []},
+    {:write, "update_shop",
+     "Changes the shop's delivery and contact settings. Only what is given changes.", @shop, []}
+  ]
+
   @tools [
     {:read, "list_modules",
-     "Modules, such as forms and products: what they do and cost, and which are on. A person adds them in the admin.",
+     "Modules, such as forms and products: what they do and cost, which are on, and which the site's theme supports. A person adds them in the admin.",
      %{}, []},
-    {:read, "list_forms", "The site's forms with their fields and embed codes.", %{}, []},
+    {:read, "list_forms", "The site's forms with their fields.", %{}, []},
     {:write, "create_form", "Makes a form. Needs the module forms.", @form, ["name", "fields"]},
     {:write, "update_form", "Changes a form. Only what is given changes; fields as a whole.",
      Map.put(@form, :form, @ref), ["form"]},
     {:write, "delete_form", "Deletes a form. One with messages only a person can delete.",
      %{form: @ref}, ["form"]},
-    {:read, "get_catalogue", "How the products are shown: title, currency, menu, order button.",
-     %{}, []},
+    {:read, "get_catalogue", "The currency of the products.", %{}, []},
     {:write, "update_catalogue",
-     "Changes how the products are shown. Only what is given changes.", @catalogue, []},
+     "Changes the currency of the products. How they look is up to the theme (get_theme).",
+     @catalogue, ["currency"]},
     {:read, "list_products", "The site's products, drafts too.", %{}, []},
     {:write, "create_product", "Makes a product. Needs the module products.", @product, ["name"]},
     {:write, "update_product", "Changes a product. Only what is given changes.",
@@ -87,11 +116,18 @@ defmodule Masthead.CLI.ModuleTools do
     {:write, "delete_product", "Deletes a product for good.", %{product: @ref}, ["product"]}
   ]
 
-  def tools, do: if(Modules.enabled?(), do: @tools, else: [])
+  def tools do
+    cond do
+      not Modules.enabled?() -> []
+      Modules.for_sale?("ecommerce") -> @tools ++ @shop_tools
+      true -> @tools
+    end
+  end
 
   def run("list_modules", site, _input) do
     on = for module <- Modules.list_on(site), do: module.key
-    {:ok, Enum.map(Modules.catalogue(), &module_view(&1, on))}
+    supported = Support.supported(Themes.get_theme(site.theme_id))
+    {:ok, Enum.map(Modules.catalogue(), &module_view(&1, on, supported))}
   end
 
   def run("list_forms", site, _input) do
@@ -101,6 +137,7 @@ defmodule Masthead.CLI.ModuleTools do
 
   def run("create_form", site, input) do
     with :ok <- check_on(site, "forms"),
+         {:ok, input} <- put_options(site, input, "form_options", %{}),
          {:ok, form} <- Forms.create_form(site, input),
          do: {:ok, form_view(form)}
   end
@@ -108,6 +145,7 @@ defmodule Masthead.CLI.ModuleTools do
   def run("update_form", site, %{"form" => ref} = input) do
     with :ok <- check_on(site, "forms"),
          {:ok, form} <- find(Forms.list_forms(site.id), ref, "form"),
+         {:ok, input} <- put_options(site, input, "form_options", form.form_options),
          {:ok, form} <- Forms.update_form(form, input),
          do: {:ok, form_view(form)}
   end
@@ -126,10 +164,7 @@ defmodule Masthead.CLI.ModuleTools do
 
   def run("update_catalogue", site, input) do
     with :ok <- check_on(site, "products"),
-         :ok <- check_title(input),
          :ok <- check_currency(input),
-         :ok <- check_menu(input),
-         :ok <- check_order_form(site, input),
          {:ok, _row} <- Products.update_settings(site, input),
          do: {:ok, Products.settings(site)}
   end
@@ -142,6 +177,7 @@ defmodule Masthead.CLI.ModuleTools do
   def run("create_product", site, input) do
     with :ok <- check_on(site, "products"),
          :ok <- check_images(site, input),
+         {:ok, input} <- put_options(site, input, "product_options", %{}),
          {:ok, product} <- Products.create_product(site, input),
          do: {:ok, product_view(product)}
   end
@@ -150,6 +186,7 @@ defmodule Masthead.CLI.ModuleTools do
     with :ok <- check_on(site, "products"),
          :ok <- check_images(site, input),
          {:ok, product} <- find(Products.list_products(site.id), ref, "product"),
+         {:ok, input} <- put_options(site, input, "product_options", product.product_options),
          {:ok, product} <- Products.update_product(product, input),
          do: {:ok, product_view(product)}
   end
@@ -159,6 +196,34 @@ defmodule Masthead.CLI.ModuleTools do
          {:ok, product} <- find(Products.list_products(site.id), ref, "product"),
          {:ok, _product} <- Products.delete_product(product),
          do: {:ok, %{deleted: product.slug}}
+  end
+
+  def run("get_shop", site, _input) do
+    with :ok <- check_on(site, "ecommerce"), do: {:ok, shop_view(site)}
+  end
+
+  def run("update_shop", site, input) do
+    with :ok <- check_on(site, "ecommerce"),
+         {:ok, _row} <- update_shop(site, input),
+         do: {:ok, shop_view(site)}
+  end
+
+  defp update_shop(site, input) do
+    with {:error, errors} <- Shop.update_settings(site, input),
+         do: {:error, Enum.map_join(errors, "; ", fn {key, message} -> "#{key}: #{message}" end)}
+  end
+
+  # Without the account: an agent has no use for it.
+  defp shop_view(site) do
+    settings = Shop.settings(site)
+
+    settings
+    |> Map.drop(~w(account_id account_ready shipping_cents))
+    |> Map.merge(%{
+      "shipping_price" => Products.Product.decimal(settings["shipping_cents"]),
+      "open" => Shop.open?(site),
+      "missing" => Shop.missing(settings)
+    })
   end
 
   defp check_on(site, key) do
@@ -176,11 +241,6 @@ defmodule Masthead.CLI.ModuleTools do
       {:error,
        "#{form.slug} has #{form.message_count} messages. A person can delete it in the admin."}
 
-  defp check_title(%{"title" => title}) when not is_binary(title),
-    do: {:error, "title: must be a string"}
-
-  defp check_title(_input), do: :ok
-
   defp check_currency(%{"currency" => currency}) do
     if currency in Products.currencies(),
       do: :ok,
@@ -189,18 +249,18 @@ defmodule Masthead.CLI.ModuleTools do
 
   defp check_currency(_input), do: :ok
 
-  defp check_menu(%{"show_in_nav" => show?}) when not is_boolean(show?),
-    do: {:error, "show_in_nav: must be true or false"}
+  # The theme says which there are, and what they can hold.
+  defp put_options(site, input, name, stored) when is_map_key(input, name) do
+    fields =
+      site |> Themes.manifest_for_site() |> Manifest.option_fields(String.to_existing_atom(name))
 
-  defp check_menu(_input), do: :ok
-
-  defp check_order_form(site, %{"order_form" => slug}) when slug != nil do
-    with :ok <- check_on(site, "forms"),
-         {:ok, _form} <- find(Forms.list_forms(site.id), slug, "order_form"),
-         do: :ok
+    case OptionValues.merge(fields, stored, input[name], &Choices.find(site, &1, &2)) do
+      {:ok, values} -> {:ok, Map.put(input, name, values)}
+      {:error, messages} -> {:error, Enum.map_join(messages, "\n", &"#{name}: #{&1}")}
+    end
   end
 
-  defp check_order_form(_site, _input), do: :ok
+  defp put_options(_site, input, _name, _stored), do: {:ok, input}
 
   defp find(records, ref, what) do
     case Enum.find(records, &(&1.slug == ref or to_string(&1.id) == to_string(ref))) do
@@ -227,13 +287,14 @@ defmodule Masthead.CLI.ModuleTools do
 
   defp image?(_site, _id), do: false
 
-  defp module_view(module, on) do
+  defp module_view(module, on, supported) do
     %{
       module: module.key,
       name: module.name,
       description: module.description,
       on: module.key in on,
       available: module.available,
+      in_theme: module.key in supported,
       cents_per_month: Modules.amount(module.key, "monthly")
     }
   end
@@ -244,11 +305,11 @@ defmodule Masthead.CLI.ModuleTools do
       name: form.name,
       slug: form.slug,
       path: "/forms/" <> form.slug,
-      embed: "[form:#{form.slug}]",
       intro: form.intro,
       button_label: form.button_label,
       success_message: form.success_message,
       notify: form.notify,
+      form_options: form.form_options,
       fields: Enum.map(form.fields, &Map.take(&1, [:label, :type, :required, :options]))
     }
   end
@@ -257,7 +318,7 @@ defmodule Masthead.CLI.ModuleTools do
     product
     |> Map.take(
       [:id, :name, :slug, :summary, :description, :category, :image_ids] ++
-        [:available, :published, :position]
+        [:available, :published, :position, :stock, :product_options]
     )
     |> Map.merge(%{
       price: if(product.price_cents, do: Products.Product.price_text(product)),

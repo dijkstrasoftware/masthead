@@ -15,6 +15,7 @@ defmodule Masthead.Billing do
   alias Masthead.{Licenses, Modules, Payments, Repo}
   alias Masthead.Modules.SiteModule
   alias Masthead.Sites.Site
+  alias Masthead.Themes.Support
 
   @license_product "masthead_license"
   @intervals %{"monthly" => "month", "yearly" => "year"}
@@ -24,9 +25,19 @@ defmodule Masthead.Billing do
   the browser, which is `return_url` itself when nothing is left to pay.
   """
   def buy(%Site{} = site, key, plan, return_url) when is_map_key(@intervals, plan) do
-    if key == "license" or (Modules.for_sale?(key) and not Modules.free?(key)),
-      do: start_or_add(site, key, plan, return_url),
-      else: {:error, "This module can't be bought."}
+    cond do
+      key == "license" ->
+        start_or_add(site, key, plan, return_url)
+
+      not Modules.for_sale?(key) or Modules.free?(key) ->
+        {:error, "This module can't be bought."}
+
+      Modules.included_in(site, key) != nil ->
+        {:error, "This site already has this module."}
+
+      true ->
+        with :ok <- Support.check_module(site, key), do: start_or_add(site, key, plan, return_url)
+    end
   end
 
   def buy(_site, _key, _plan, _return_url), do: {:error, "Choose monthly or yearly."}
@@ -156,7 +167,7 @@ defmodule Masthead.Billing do
         {:error, "This site is billed #{sub.plan}, so this has to be #{sub.plan} too."}
 
       true ->
-        %{add: line(key, plan), charge_now: true}
+        %{add: line(key, plan), charge_now: true, remove: replaced_lines(sub, key)}
     end
   end
 
@@ -214,6 +225,9 @@ defmodule Masthead.Billing do
   defp has_line?(sub, key), do: Enum.any?(sub.items, &(key_of(&1) == key))
   defp lines(sub, key), do: for(item <- sub.items, key_of(item) == key, do: item.id)
   defp other_lines(sub, key), do: for(item <- sub.items, key_of(item) != key, do: item.id)
+
+  # Modules that come with the new one. Their unused days are taken off its price.
+  defp replaced_lines(sub, key), do: Enum.flat_map(Modules.included(key), &lines(sub, &1))
 
   defp key_of(%{product: product}) do
     case Modules.key_for_product(product) do

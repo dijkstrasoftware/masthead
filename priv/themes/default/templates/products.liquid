@@ -1,0 +1,28 @@
+{% assign texts = theme.tokens.product_texts %}
+<h1>{{ page.title | escape }}</h1>
+{% if categories.size > 0 %}
+  <nav class="tag-filter" aria-label="{{ page.title | escape }}">
+    <a href="{{ page.url }}" class="tag-filter-item{% unless current_category %} tag-filter-item-active{% endunless %}">{{ texts.all | escape }}</a>
+    {% for category in categories %}
+      <a href="{{ category.url }}" class="tag-filter-item{% if category.active %} tag-filter-item-active{% endif %}">{{ category.name | escape }}</a>
+    {% endfor %}
+  </nav>
+{% endif %}
+{% if products == empty %}
+  <p class="empty">{{ texts.nothing | escape }}</p>
+{% else %}
+  <ul class="products">
+  {% for product in products %}
+    <li class="product-card">
+      <a href="{{ product.url }}">
+        {% if product.image %}<img src="{{ product.image }}" alt="" loading="lazy" />{% else %}<span class="product-noimage"></span>{% endif %}
+        {% if product.options.badge != "" %}<span class="product-badge">{{ product.options.badge | escape }}</span>{% endif %}
+        <strong>{{ product.name | escape }}</strong>
+        {% if product.price %}<span class="price">{{ product.price }}</span>{% endif %}
+        {% if product.summary != "" %}<span class="muted">{{ product.summary | escape }}</span>{% endif %}
+        {% if product.sold_out %}<span class="muted">{{ theme.tokens.product_texts.sold_out | escape }}</span>{% endif %}
+      </a>
+    </li>
+  {% endfor %}
+  </ul>
+{% endif %}

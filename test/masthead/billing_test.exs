@@ -215,4 +215,23 @@ defmodule Masthead.BillingTest do
     assert Modules.on?(site, "products")
     assert Billing.subscription_id(site) == nil
   end
+
+  test "Ecommerce takes the place of Products on the bill", %{site: site} do
+    System.put_env("FEATURES", "modules,ecommerce")
+    site = pay(site, "products", "monthly")
+    assert Billing.buy(site, "ecommerce", "monthly", @back) == @paid
+
+    assert %{status: "canceled", subscription_id: nil} = row(site, "products")
+    assert row(site, "ecommerce").status == "active"
+    assert Modules.on?(site, "products")
+    assert Enum.map(Modules.list_on(site), & &1.key) == ["products", "ecommerce"]
+
+    assert {:error, message} = Billing.buy(site, "products", "monthly", @back)
+    assert message =~ "already"
+
+    {:ok, site} = Billing.cancel(site, "ecommerce")
+    assert Modules.on?(site, "products")
+    expire(site, "ecommerce")
+    refute Modules.on?(site, "products")
+  end
 end

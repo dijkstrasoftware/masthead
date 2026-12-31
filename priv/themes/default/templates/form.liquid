@@ -1,0 +1,35 @@
+{% assign texts = theme.tokens.form_texts %}
+<h1>{{ page.title | escape }}</h1>
+{% if form.sent %}
+  <p class="notice" role="status">{{ form.success_message | escape }}</p>
+  <p><a href="/">{{ texts.home | escape }}</a></p>
+{% else %}
+{% form form, class: "form" %}
+  {% if form.intro != "" %}<p>{{ form.intro | escape }}</p>{% endif %}
+  {% if form.error %}<p class="notice notice-error" role="alert">{{ form.error | escape }}</p>{% endif %}
+  {% if form.about %}<p>{{ texts.about | escape }}: <strong>{{ form.about | escape }}</strong></p>{% endif %}
+  {% for field in form.fields %}
+    <div class="field{% if field.type == "checkbox" %} field-check{% endif %}">
+      <label for="{{ field.id }}">{{ field.label | escape }}{% if field.required %}<span aria-hidden="true"> *</span>{% endif %}</label>
+      {% case field.type %}
+        {% when "textarea" %}
+          <textarea id="{{ field.id }}" name="{{ field.name }}" rows="6" maxlength="5000"{% if field.required %} required{% endif %}>
+{{ field.value | escape }}</textarea>
+        {% when "select" %}
+          <select id="{{ field.id }}" name="{{ field.name }}"{% if field.required %} required{% endif %}>
+            <option value="">{{ texts.choose | escape }}</option>
+            {% for choice in field.choices %}<option value="{{ choice.value | escape }}"{% if choice.selected %} selected{% endif %}>{{ choice.value | escape }}</option>{% endfor %}
+          </select>
+        {% when "checkbox" %}
+          <input type="checkbox" id="{{ field.id }}" name="{{ field.name }}" value="{{ field.value }}"{% if field.checked %} checked{% endif %}{% if field.required %} required{% endif %} />
+        {% when "number" %}
+          <input type="number" step="any" id="{{ field.id }}" name="{{ field.name }}" value="{{ field.value | escape }}"{% if field.required %} required{% endif %} />
+        {% else %}
+          <input type="{{ field.type }}" id="{{ field.id }}" name="{{ field.name }}" value="{{ field.value | escape }}"{% if field.type == "email" or field.type == "tel" %} autocomplete="{{ field.type }}"{% endif %}{% if field.required %} required{% endif %} />
+      {% endcase %}
+      {% if field.error %}<p class="field-error">{{ field.error | escape }}</p>{% endif %}
+    </div>
+  {% endfor %}
+  <button class="button">{{ form.button_label | escape }}</button>
+{% endform %}
+{% endif %}

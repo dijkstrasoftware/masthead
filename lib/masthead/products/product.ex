@@ -2,7 +2,7 @@ defmodule Masthead.Products.Product do
   @moduledoc "Something a site shows in its catalogue."
   use Ecto.Schema
   import Ecto.Changeset
-  import Masthead.Content.ChangesetHelpers, only: [ensure_slug: 2]
+  import Masthead.Content.ChangesetHelpers, only: [ensure_slug: 2, normalize_options: 2]
 
   @max_cents 100_000_000
 
@@ -18,8 +18,12 @@ defmodule Masthead.Products.Product do
     field :category, :string, default: ""
     field :image_ids, {:array, :integer}, default: []
     field :available, :boolean, default: true
+    # How many are left; nil when that isn't counted.
+    field :stock, :integer
     field :published, :boolean, default: false
     field :position, :integer, default: 0
+    # Values for the `product_options` the site's theme declares.
+    field :product_options, :map, default: %{}
     timestamps(type: :utc_datetime)
   end
 
@@ -37,10 +41,14 @@ defmodule Masthead.Products.Product do
         :image_ids,
         :available,
         :published,
-        :position
+        :position,
+        :product_options
       ],
       empty_values: []
     )
+    |> normalize_options(:product_options)
+    |> cast(attrs, [:stock])
+    |> validate_number(:stock, greater_than_or_equal_to: 0, less_than: 1_000_000)
     |> trim([:name, :summary, :description, :category])
     |> validate_required([:name])
     |> validate_length(:name, max: 150)
@@ -60,6 +68,8 @@ defmodule Masthead.Products.Product do
       message: "another product has this address"
     )
   end
+
+  def sold_out?(%__MODULE__{} = product), do: not product.available or product.stock == 0
 
   defp trim(changeset, fields),
     do: Enum.reduce(fields, changeset, &update_change(&2, &1, fn text -> trimmed(text) end))

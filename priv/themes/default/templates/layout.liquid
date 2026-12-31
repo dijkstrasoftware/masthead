@@ -15,9 +15,13 @@
     {% unless page.page_options.show_navigation == false %}
       <nav class="site-nav">
         <a class="brand" href="/">{{ site.name | escape }}</a>
-        {% if pages != empty %}
+        {% assign menu = false %}
+        {%- if modules.products.any and theme.tokens.show_products %}{% unless modules.products.own_page %}{% assign menu = true %}{% endunless %}{% endif %}
+        {%- if pages != empty or menu or cart.count > 0 %}
           <ul>
             {% for p in pages %}<li><a href="{{ p.url }}">{{ p.title | escape }}</a></li>{% endfor %}
+            {%- if menu %}<li><a href="{{ modules.products.url }}">{{ theme.tokens.product_texts.products_title | escape }}</a></li>{% endif %}
+            {%- if cart.count > 0 %}<li><a href="{{ cart.url }}">{{ theme.tokens.shop_texts.cart | escape }} ({{ cart.count }})</a></li>{% endif %}
           </ul>
         {% endif %}
       </nav>

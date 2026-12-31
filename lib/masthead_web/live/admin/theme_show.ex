@@ -819,6 +819,7 @@ defmodule MastheadWeb.AdminLive.ThemeShow do
           </section>
 
           <section :if={@tab == :description} class="theme-about">
+            <p class="muted"><.theme_modules theme={@theme} /></p>
             <div class="theme-about-head">
               <h2>About this theme</h2>
               <button

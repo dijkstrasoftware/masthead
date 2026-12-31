@@ -2,7 +2,7 @@ defmodule Masthead.Forms.Form do
   @moduledoc "A form on a site, with its fields in the order visitors see them."
   use Ecto.Schema
   import Ecto.Changeset
-  import Masthead.Content.ChangesetHelpers, only: [ensure_slug: 2]
+  import Masthead.Content.ChangesetHelpers, only: [ensure_slug: 2, normalize_options: 2]
 
   alias Masthead.Forms.Field
 
@@ -16,6 +16,8 @@ defmodule Masthead.Forms.Form do
     field :button_label, :string, default: "Send"
     field :success_message, :string, default: "Thank you, your message was sent."
     field :notify, :boolean, default: true
+    # Values for the `form_options` the site's theme declares.
+    field :form_options, :map, default: %{}
     field :message_count, :integer, virtual: true, default: 0
     field :unread_count, :integer, virtual: true, default: 0
     embeds_many :fields, Field, on_replace: :delete
@@ -24,9 +26,12 @@ defmodule Masthead.Forms.Form do
 
   def changeset(form, attrs) do
     form
-    |> cast(attrs, [:name, :slug, :intro, :button_label, :success_message, :notify],
+    |> cast(
+      attrs,
+      [:name, :slug, :intro, :button_label, :success_message, :notify, :form_options],
       empty_values: []
     )
+    |> normalize_options(:form_options)
     |> update_change(:intro, &(&1 || ""))
     |> validate_required([:name, :button_label, :success_message, :notify])
     |> validate_length(:name, max: 100)

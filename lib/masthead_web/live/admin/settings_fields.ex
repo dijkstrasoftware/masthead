@@ -37,7 +37,10 @@ defmodule MastheadWeb.AdminLive.SettingsFields do
   """
   use Phoenix.Component
 
-  alias Masthead.Uploads
+  alias Masthead.{Forms, Modules, Products, Uploads}
+  alias Masthead.Themes.Support
+
+  @module_types Support.types()
 
   # ---- field schema ----
 
@@ -57,6 +60,7 @@ defmodule MastheadWeb.AdminLive.SettingsFields do
         description: f["description"] || f[:description],
         options: f["options"] || f[:options] || [],
         category: f["category"] || f[:category],
+        module: f["module"] || f[:module],
         item_label: f["item_label"] || f[:item_label],
         fields: normalize_fields(f["fields"] || f[:fields])
       }
@@ -64,6 +68,47 @@ defmodule MastheadWeb.AdminLive.SettingsFields do
   end
 
   def normalize_fields(_), do: []
+
+  @doc """
+  `normalize_fields/1` for editing on `site`: a field that picks something of a module gets
+  the `choices` this site has, and one for a module the site doesn't have is `hidden`. Its
+  value is kept, for when the module comes back.
+  """
+  def fields_for(list, site) do
+    on = Enum.map(Modules.list_on(site), & &1.key)
+    list |> normalize_fields() |> Enum.map(&for_site(&1, site, on))
+  end
+
+  defp for_site(field, site, on) do
+    Map.merge(field, %{
+      hidden: Support.field_modules(field.type, field.module) -- on != [],
+      choices: choices(field.type, site),
+      fields: Enum.map(field.fields, &for_site(&1, site, on))
+    })
+  end
+
+  defp choices("form", site),
+    do: for(form <- Forms.list_forms(site.id), do: {form.name, to_string(form.id)})
+
+  defp choices("product", site),
+    do:
+      for(product <- Products.list_published(site.id), do: {product.name, to_string(product.id)})
+
+  defp choices("products", site) do
+    categories = site.id |> Products.list_published() |> Products.categories()
+    [{"All products", "all"} | Enum.map(categories, &{&1, "category:" <> &1})]
+  end
+
+  defp choices(_type, _site), do: []
+
+  @doc "Whether there is anything to show an owner."
+  def any_visible?(fields), do: visible(fields) != []
+
+  defp visible(fields), do: Enum.reject(fields, &hidden?/1)
+
+  defp hidden?(%{hidden: true}), do: true
+  defp hidden?(%{type: "object", fields: fields}), do: visible(fields) == []
+  defp hidden?(_field), do: false
 
   # ---- draft values ----
 
@@ -361,6 +406,8 @@ defmodule MastheadWeb.AdminLive.SettingsFields do
   attr :containers, :map, required: true
 
   def settings_fields(assigns) do
+    assigns = update(assigns, :fields, &visible/1)
+
     ~H"""
     <%= if Enum.any?(@fields, &categorized?/1) do %>
       <div class="token-groups">
@@ -499,7 +546,7 @@ defmodule MastheadWeb.AdminLive.SettingsFields do
       <small :if={@field.description} class="muted">{@field.description}</small>
       <div class="settings-fields">
         <.scalar_field
-          :for={sf <- @field.fields}
+          :for={sf <- visible(@field.fields)}
           field={sf}
           name={@prefix <> "[" <> @field.key <> "][" <> sf.key <> "]"}
           value={sub_value(@obj, sf.key)}
@@ -562,7 +609,7 @@ defmodule MastheadWeb.AdminLive.SettingsFields do
             </summary>
             <div class="settings-fields settings-list-fields">
               <.scalar_field
-                :for={sf <- @field.fields}
+                :for={sf <- visible(@field.fields)}
                 field={sf}
                 name={@prefix <> "[" <> @field.key <> "][" <> to_string(item["_id"]) <> "][" <> sf.key <> "]"}
                 value={sub_value(item, sf.key)}
@@ -673,6 +720,19 @@ defmodule MastheadWeb.AdminLive.SettingsFields do
           {capitalize_first(opt)}
         </option>
       </select>
+      <small :if={@field.description}>{@field.description}</small>
+    </label>
+    """
+  end
+
+  defp scalar_field(%{field: %{type: type}} = assigns) when type in @module_types do
+    ~H"""
+    <label>
+      {@field.label}
+      <select name={@name}>
+        {Phoenix.HTML.Form.options_for_select([{"None", ""} | @field.choices], to_string(@value))}
+      </select>
+      <small :if={@field.choices == []}>This site has none yet.</small>
       <small :if={@field.description}>{@field.description}</small>
     </label>
     """

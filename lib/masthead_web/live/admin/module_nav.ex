@@ -5,14 +5,18 @@ defmodule MastheadWeb.AdminLive.ModuleNav do
   """
   use MastheadWeb, :live_component
 
-  alias Masthead.Modules
+  alias Masthead.{Modules, Orders}
 
-  # Where a module lives in the admin, by key.
-  @pages %{"forms" => {:forms, "hero-inbox"}, "products" => {:products, "hero-shopping-bag"}}
+  # Where a module lives in the admin, by key; `path` is also the sidebar's `active`.
+  @pages %{
+    "forms" => %{path: :forms, icon: "hero-inbox", label: "Forms"},
+    "products" => %{path: :products, icon: "hero-shopping-bag", label: "Products"},
+    "ecommerce" => %{path: :orders, icon: "hero-credit-card", label: "Orders"}
+  }
 
   @impl true
   def update(%{reload: true}, socket),
-    do: {:ok, assign(socket, modules: Modules.list_on(socket.assigns.site))}
+    do: {:ok, assign_modules(socket, socket.assigns.site)}
 
   def update(%{site: site, active: active}, socket) do
     socket = assign(socket, active: active)
@@ -20,27 +24,33 @@ defmodule MastheadWeb.AdminLive.ModuleNav do
     {:ok,
      if(socket.assigns[:site] == site,
        do: socket,
-       else: assign(socket, site: site, modules: Modules.list_on(site))
+       else: assign_modules(socket, site)
      )}
+  end
+
+  defp assign_modules(socket, site) do
+    modules = Modules.list_on(site)
+    shop? = Enum.any?(modules, &(&1.key == "ecommerce"))
+    badges = if shop?, do: %{"ecommerce" => Orders.count(site.id, :open)}, else: %{}
+    assign(socket, site: site, modules: modules, badges: badges)
   end
 
   @doc "Reads the modules again, for a page that hears they changed."
   def reload, do: send_update(__MODULE__, id: "module-nav", reload: true)
 
   @doc "The admin page of a module that has one."
-  def page_path(site, key) when is_map_key(@pages, key), do: "/#{site.slug}/#{key}"
+  def page_path(site, key) when is_map_key(@pages, key), do: "/#{site.slug}/#{@pages[key].path}"
   def page_path(_site, _key), do: nil
 
   @doc "The part of the admin a module is, as `active` in the shell."
-  def area(key) when is_map_key(@pages, key), do: elem(@pages[key], 0)
-  def area("ecommerce"), do: :orders
+  def area(key) when is_map_key(@pages, key), do: @pages[key].path
   def area("bookings"), do: :bookings
 
-  def icon_name(key) when is_map_key(@pages, key), do: elem(@pages[key], 1)
-  def icon_name("ecommerce"), do: "hero-credit-card"
+  def icon_name(key) when is_map_key(@pages, key), do: @pages[key].icon
   def icon_name("bookings"), do: "hero-calendar-days"
 
-  defp active?(active, key), do: match?({^active, _icon}, @pages[key])
+  defp active?(active, key), do: @pages[key].path == active
+  defp label(key), do: @pages[key].label
 
   @impl true
   def render(assigns) do
@@ -53,7 +63,8 @@ defmodule MastheadWeb.AdminLive.ModuleNav do
         class={["nav-item", active?(@active, module.key) && "active"]}
       >
         <.icon name={icon_name(module.key)} class="icon" />
-        <span>{module.name}</span>
+        <span>{label(module.key)}</span>
+        <span :if={Map.get(@badges, module.key, 0) > 0} class="nav-badge">{@badges[module.key]}</span>
       </.link>
     </div>
     """

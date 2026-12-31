@@ -13,6 +13,7 @@ defmodule Masthead.Themes.Renderer do
 
     * no `render_version` (or `"beta"`) — `Masthead.Themes.Renderer.Beta`
     * `"v1"` — `Masthead.Themes.Renderer.V1`
+    * `"v2"` — `Masthead.Themes.Renderer.V2`, which also shows modules
 
   Those modules are **frozen**. A change to how themes render means copying the
   newest one to the next version and teaching `Masthead.Themes.Manifest` the
@@ -28,7 +29,7 @@ defmodule Masthead.Themes.Renderer do
 
   alias Masthead.Themes
   alias Masthead.Themes.Loader
-  alias Masthead.Themes.Renderer.{Beta, V1}
+  alias Masthead.Themes.Renderer.{Beta, V1, V2}
   alias Masthead.Themes.StructuredData
 
   @doc """
@@ -72,6 +73,13 @@ defmodule Masthead.Themes.Renderer do
   """
   def render_search(assigns), do: dispatch(:render_search, assigns)
 
+  @doc """
+  Render the page of a module, such as the cart, for a site whose theme supports that
+  module (`Masthead.Themes.Support.shown?/2`). `module` is what is shown, as
+  `Masthead.Themes.ModulePresenter.page/2` takes it.
+  """
+  def render_module(assigns), do: dispatch(:render_module, assigns)
+
   defp dispatch(fun, %{site: site} = assigns) do
     entry = site |> resolve_theme() |> Loader.fetch!()
 
@@ -81,6 +89,7 @@ defmodule Masthead.Themes.Renderer do
     |> StructuredData.inject(assigns[:structured_data], entry.manifest)
   end
 
+  defp module_for("v2"), do: V2
   defp module_for("v1"), do: V1
   defp module_for(_render_version), do: Beta
 

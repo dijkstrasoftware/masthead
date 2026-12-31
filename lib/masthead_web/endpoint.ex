@@ -6,9 +6,9 @@ defmodule MastheadWeb.CacheBodyReader do
   Only the webhook path is buffered. Caching every request would hold whole
   theme zips and image uploads in memory on their way through the parser.
   """
-  @webhook_path "/webhooks/payments"
+  @webhook_paths ["/webhooks/payments", "/webhooks/shop"]
 
-  def read_body(%Plug.Conn{request_path: @webhook_path} = conn, opts) do
+  def read_body(%Plug.Conn{request_path: path} = conn, opts) when path in @webhook_paths do
     {:ok, body, conn} = Plug.Conn.read_body(conn, opts)
     {:ok, body, Plug.Conn.assign(conn, :raw_body, body)}
   end

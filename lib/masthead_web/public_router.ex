@@ -29,6 +29,10 @@ defmodule MastheadWeb.PublicRouter do
     get "/products/:slug", PublicModuleController, :product
     get "/forms/:slug", PublicModuleController, :form
     post "/forms/:slug", PublicModuleController, :submit
+    get "/cart", ShopController, :cart
+    post "/cart", ShopController, :change
+    post "/cart/add", ShopController, :add
+    get "/orders/:token", ShopController, :order
     get "/:slug", PublicController, :show_page
   end
 end

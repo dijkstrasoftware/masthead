@@ -1,7 +1,7 @@
 defmodule Masthead.Products do
   @moduledoc """
-  The Products module: a catalogue without payments. How it is shown is kept in
-  the module's settings (`settings/1`).
+  The Products module: a catalogue without payments. How it looks is up to the site's
+  theme; the module's settings (`settings/1`) have the currency.
   """
   import Ecto.Query
 
@@ -11,12 +11,7 @@ defmodule Masthead.Products do
   alias Masthead.Uploads.Upload
 
   @currencies [{"EUR", "€"}, {"USD", "$"}, {"GBP", "£"}, {"CHF", "CHF "}, {"SEK", "SEK "}]
-  @defaults %{
-    "title" => "Products",
-    "currency" => "EUR",
-    "show_in_nav" => true,
-    "order_form" => nil
-  }
+  @defaults %{"currency" => "EUR"}
 
   def currencies, do: Enum.map(@currencies, &elem(&1, 0))
 
@@ -34,9 +29,6 @@ defmodule Masthead.Products do
 
   defp in_category(query, category),
     do: where(query, [p], fragment("lower(?)", p.category) == ^String.downcase(category))
-
-  def any_published?(site_id),
-    do: Repo.exists?(from p in Product, where: p.site_id == ^site_id and p.published)
 
   def get_product!(site_id, id), do: Repo.get_by!(Product, site_id: site_id, id: id)
   def get_product_by_slug(site_id, slug), do: Repo.get_by(Product, site_id: site_id, slug: slug)
@@ -71,32 +63,18 @@ defmodule Masthead.Products do
     Map.new(products, &{&1.id, for(id <- &1.image_ids, url = urls[id], do: url)})
   end
 
-  # ---- how the catalogue is shown ----
+  # ---- settings ----
 
-  def settings(%Site{} = site) do
-    case Modules.fetch(site, "products") do
-      nil -> @defaults
-      row -> Map.merge(@defaults, row.settings)
-    end
+  def settings(%Site{} = site),
+    do: %{"currency" => Modules.setting(site, "products", "currency", @defaults["currency"])}
+
+  @doc "Changes the currency; an unknown one becomes the default."
+  def update_settings(%Site{} = site, %{"currency" => currency}) do
+    known = if currency in currencies(), do: currency, else: @defaults["currency"]
+    Modules.put_settings(site, "products", %{"currency" => known})
   end
 
-  @doc "Changes the settings given; an empty title or unknown currency becomes the default."
-  def update_settings(%Site{} = site, settings) do
-    known = Map.take(settings, Map.keys(@defaults))
-    Modules.put_settings(site, "products", Map.new(known, &tidy/1))
-  end
-
-  defp tidy({"title", title}) do
-    case title |> to_string() |> String.trim() |> String.slice(0, 60) do
-      "" -> {"title", @defaults["title"]}
-      title -> {"title", title}
-    end
-  end
-
-  defp tidy({"currency", currency}),
-    do: {"currency", if(currency in currencies(), do: currency, else: @defaults["currency"])}
-
-  defp tidy(setting), do: setting
+  def update_settings(%Site{} = site, _nothing), do: Modules.put_settings(site, "products", %{})
 
   @doc ~S|`1250` in euros -> `"€12.50"`; no cents when there are none.|
   def format_price(nil, _currency), do: nil

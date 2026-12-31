@@ -5,8 +5,10 @@ defmodule MastheadWeb.AdminLive.FormEdit do
   on_mount {MastheadWeb.AdminLive.Hooks, {:module_on, "forms"}}
 
   import MastheadWeb.AdminLive.Components
+  import MastheadWeb.AdminLive.ThemeOptions, only: [theme_options: 1, theme_options_picker: 1]
   alias Masthead.Forms
   alias Masthead.Forms.Form
+  alias MastheadWeb.AdminLive.ThemeOptions
 
   @types [
     {"Short text", "text"},
@@ -27,6 +29,7 @@ defmodule MastheadWeb.AdminLive.FormEdit do
     {:ok,
      socket
      |> assign(page_title: title, title: title, record: record, types: @types)
+     |> ThemeOptions.init(:form_options, record.form_options)
      |> assign_params(to_params(record))}
   end
 
@@ -66,8 +69,10 @@ defmodule MastheadWeb.AdminLive.FormEdit do
     do: for(index <- params["fields_sort"] || [], do: params["fields"][index] || %{})
 
   @impl true
-  def handle_event("validate", %{"form" => params}, socket),
-    do: {:noreply, assign_params(socket, params, :validate)}
+  def handle_event("validate", %{"form" => params}, socket) do
+    socket = ThemeOptions.merge(socket, params["form_options"])
+    {:noreply, assign_params(socket, params, :validate)}
+  end
 
   def handle_event("add_field", _params, socket) do
     fields = socket.assigns.fields ++ [%{"type" => "text", "label" => ""}]
@@ -84,11 +89,14 @@ defmodule MastheadWeb.AdminLive.FormEdit do
   end
 
   def handle_event("save", %{"form" => params}, socket) do
+    socket = ThemeOptions.merge(socket, params["form_options"])
+    params = Map.put(params, "form_options", ThemeOptions.values(socket))
+
     case save(socket.assigns.site, socket.assigns.record, params) do
       {:ok, form} ->
         {:noreply,
          socket
-         |> put_flash(:info, "Saved. Put [form:#{form.slug}] on a page to show it there.")
+         |> put_flash(:info, "#{form.name} is saved.")
          |> push_navigate(to: ~p"/#{socket.assigns.site.slug}/forms")}
 
       # Kept as it is: only saving finds out that an address is taken.
@@ -303,11 +311,14 @@ defmodule MastheadWeb.AdminLive.FormEdit do
           </div>
         </section>
 
+        <.theme_options options={@theme_options} prefix="form[form_options]" />
+
         <div class="save-bar">
           <.link navigate={~p"/#{@site.slug}/forms"} class="btn">Cancel</.link>
           <button type="submit" class="btn btn-primary" data-shortcut="save">Save form</button>
         </div>
       </.form>
+      <.theme_options_picker site={@site} />
     </.shell>
     """
   end

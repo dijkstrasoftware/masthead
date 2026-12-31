@@ -1,8 +1,9 @@
 {
   "name": "Default",
   "slug": "default",
-  "version": "1.9.0",
-  "render_version": "v1",
+  "version": "2.0.0",
+  "render_version": "v2",
+  "modules": ["forms", "products", "ecommerce"],
   "author": "Masthead",
   "description": "Minimal, readable, opinionated about typography.",
   "tokens": [
@@ -33,6 +34,368 @@
       "type": "boolean",
       "default": false,
       "category": "Posts"
+    },
+    {
+      "key": "show_products",
+      "label": "Show products in the menu",
+      "type": "boolean",
+      "default": true,
+      "category": "Products",
+      "module": "products"
+    },
+    {
+      "key": "order_form",
+      "label": "Order form",
+      "type": "form",
+      "category": "Products",
+      "module": "products",
+      "description": "Products that can't be bought online get a button to this form."
+    },
+    {
+      "key": "form_texts",
+      "label": "Forms",
+      "type": "object",
+      "category": "Texts",
+      "module": "forms",
+      "fields": [
+        {
+          "key": "about",
+          "label": "About",
+          "type": "string",
+          "default": "About"
+        },
+        {
+          "key": "choose",
+          "label": "Nothing chosen yet",
+          "type": "string",
+          "default": "Choose…"
+        },
+        {
+          "key": "home",
+          "label": "Back link",
+          "type": "string",
+          "default": "Back to the homepage"
+        },
+        {
+          "key": "required",
+          "label": "Question left empty",
+          "type": "string",
+          "default": "Please fill this in."
+        },
+        {
+          "key": "too_long",
+          "label": "Answer too long",
+          "type": "string",
+          "default": "This is too long."
+        },
+        {
+          "key": "email",
+          "label": "Wrong email address",
+          "type": "string",
+          "default": "This doesn't look like an email address."
+        },
+        {
+          "key": "number",
+          "label": "Not a number",
+          "type": "string",
+          "default": "This should be a number."
+        },
+        {
+          "key": "date",
+          "label": "Not a date",
+          "type": "string",
+          "default": "This isn't a date."
+        },
+        {
+          "key": "choice",
+          "label": "Not one of the choices",
+          "type": "string",
+          "default": "Please choose one of the options."
+        },
+        {
+          "key": "check_fields",
+          "label": "Something is wrong",
+          "type": "string",
+          "default": "Please check the marked fields."
+        },
+        {
+          "key": "try_again",
+          "label": "Not accepted",
+          "type": "string",
+          "default": "Please check your message and send it again."
+        },
+        {
+          "key": "too_many",
+          "label": "Too many messages",
+          "type": "string",
+          "default": "You have sent several messages already. Please wait a few minutes."
+        },
+        {
+          "key": "no_room",
+          "label": "No messages left this month",
+          "type": "string",
+          "default": "This form can't take messages right now. Please try again next month, or get in touch another way."
+        }
+      ]
+    },
+    {
+      "key": "product_texts",
+      "label": "Products",
+      "type": "object",
+      "category": "Texts",
+      "module": "products",
+      "fields": [
+        {
+          "key": "products_title",
+          "label": "Title of the catalogue",
+          "type": "string",
+          "default": "Products"
+        },
+        {
+          "key": "all",
+          "label": "All categories",
+          "type": "string",
+          "default": "All"
+        },
+        {
+          "key": "nothing",
+          "label": "No products",
+          "type": "string",
+          "default": "Nothing here yet."
+        },
+        {
+          "key": "sold_out",
+          "label": "Sold out",
+          "type": "string",
+          "default": "Sold out"
+        },
+        {
+          "key": "order",
+          "label": "Order button",
+          "type": "string",
+          "default": "Order"
+        },
+        {
+          "key": "back",
+          "label": "Back link",
+          "type": "string",
+          "default": "All products"
+        }
+      ]
+    },
+    {
+      "key": "shop_texts",
+      "label": "Shop",
+      "type": "object",
+      "category": "Texts",
+      "module": "ecommerce",
+      "fields": [
+        {
+          "key": "add_to_cart",
+          "label": "Add button",
+          "type": "string",
+          "default": "Add to cart"
+        },
+        {
+          "key": "quantity",
+          "label": "Quantity",
+          "type": "string",
+          "default": "Quantity"
+        },
+        {
+          "key": "cart",
+          "label": "Cart in the menu",
+          "type": "string",
+          "default": "Cart"
+        },
+        {
+          "key": "cart_title",
+          "label": "Title of the cart",
+          "type": "string",
+          "default": "Your cart"
+        },
+        {
+          "key": "empty",
+          "label": "Empty cart",
+          "type": "string",
+          "default": "Your cart is empty."
+        },
+        {
+          "key": "see_products",
+          "label": "Link in an empty cart",
+          "type": "string",
+          "default": "See the products"
+        },
+        {
+          "key": "update",
+          "label": "Change quantities",
+          "type": "string",
+          "default": "Update"
+        },
+        {
+          "key": "remove",
+          "label": "Take something out",
+          "type": "string",
+          "default": "Remove"
+        },
+        {
+          "key": "total",
+          "label": "Total",
+          "type": "string",
+          "default": "Total"
+        },
+        {
+          "key": "without_shipping",
+          "label": "Total before shipping",
+          "type": "string",
+          "default": "Total, without shipping"
+        },
+        {
+          "key": "delivery",
+          "label": "Question about delivery",
+          "type": "string",
+          "default": "How do you want to receive it?"
+        },
+        {
+          "key": "pickup",
+          "label": "Picking up",
+          "type": "string",
+          "default": "Pick it up"
+        },
+        {
+          "key": "shipping",
+          "label": "Shipping",
+          "type": "string",
+          "default": "Shipping"
+        },
+        {
+          "key": "free",
+          "label": "No costs",
+          "type": "string",
+          "default": "free"
+        },
+        {
+          "key": "terms",
+          "label": "Before the link to the terms",
+          "type": "string",
+          "default": "By ordering you accept"
+        },
+        {
+          "key": "order_button",
+          "label": "Order button",
+          "type": "string",
+          "default": "Order and pay",
+          "description": "In the EU this has to say that ordering means paying."
+        },
+        {
+          "key": "back",
+          "label": "Link to go on shopping",
+          "type": "string",
+          "default": "Continue shopping"
+        },
+        {
+          "key": "closed",
+          "label": "Shop is closed",
+          "type": "string",
+          "default": "This shop is closed at the moment."
+        },
+        {
+          "key": "only_left",
+          "label": "Too few left",
+          "type": "string",
+          "default": "Only {count} left"
+        },
+        {
+          "key": "problem",
+          "label": "Something is wrong with a product",
+          "type": "string",
+          "default": "{name}: {problem}"
+        },
+        {
+          "key": "choose_delivery",
+          "label": "No delivery chosen",
+          "type": "string",
+          "default": "Choose how you want to receive your order."
+        },
+        {
+          "key": "too_many_orders",
+          "label": "Too many unpaid orders",
+          "type": "string",
+          "default": "You have several unpaid orders. Please try again in half an hour."
+        },
+        {
+          "key": "payment_failed",
+          "label": "Paying is not possible",
+          "type": "string",
+          "default": "Paying doesn't work at the moment. Please try again later."
+        },
+        {
+          "key": "order_title",
+          "label": "Title of an order",
+          "type": "string",
+          "default": "Order {count}"
+        },
+        {
+          "key": "status_pending",
+          "label": "Order not paid yet",
+          "type": "string",
+          "default": "We haven't received your payment yet."
+        },
+        {
+          "key": "check_again",
+          "label": "Look again",
+          "type": "string",
+          "default": "Check again"
+        },
+        {
+          "key": "status_processing",
+          "label": "Payment on its way",
+          "type": "string",
+          "default": "Thank you! Your payment is on its way. We email you when it has arrived."
+        },
+        {
+          "key": "status_paid",
+          "label": "Order paid",
+          "type": "string",
+          "default": "Thank you! Your order is paid. A confirmation is on its way to your email."
+        },
+        {
+          "key": "status_ready",
+          "label": "Order ready to pick up",
+          "type": "string",
+          "default": "Your order is ready to be picked up."
+        },
+        {
+          "key": "status_sent",
+          "label": "Order sent",
+          "type": "string",
+          "default": "Your order has been sent."
+        },
+        {
+          "key": "status_refunded",
+          "label": "Order refunded",
+          "type": "string",
+          "default": "This order was refunded."
+        },
+        {
+          "key": "status_canceled",
+          "label": "Order cancelled",
+          "type": "string",
+          "default": "This order wasn't paid, so it was cancelled."
+        },
+        {
+          "key": "back_to_cart",
+          "label": "Link to the cart",
+          "type": "string",
+          "default": "Back to your cart"
+        },
+        {
+          "key": "questions",
+          "label": "Before the email address",
+          "type": "string",
+          "default": "Questions? Write to"
+        }
+      ]
     }
   ],
   "page_options": [
@@ -50,6 +413,18 @@
       "type": "boolean",
       "default": true,
       "description": "Untick to hide the top nav bar on this page only — useful for splash / landing pages."
+    },
+    {
+      "key": "form",
+      "label": "Form",
+      "type": "form",
+      "description": "Shown under the text."
+    },
+    {
+      "key": "products",
+      "label": "Products",
+      "type": "products",
+      "description": "Shown under the text."
     }
   ],
   "post_options": [
@@ -66,6 +441,21 @@
       "type": "text",
       "default": "",
       "description": "Overrides the excerpt in the page's meta description tag."
+    },
+    {
+      "key": "product",
+      "label": "Product",
+      "type": "product",
+      "description": "Shown under the post."
+    }
+  ],
+  "product_options": [
+    {
+      "key": "badge",
+      "label": "Badge",
+      "type": "string",
+      "default": "",
+      "description": "A word or two on the photo, such as \"New\"."
     }
   ]
 }

@@ -8,6 +8,8 @@ defmodule MastheadWeb.AdminLive.Components do
   alias Masthead.Accounts
   alias Masthead.Accounts.User
   alias Masthead.Actions
+  alias Masthead.Modules
+  alias Masthead.Themes.Support
   alias Phoenix.LiveView.JS
 
   # Every part of the admin has an icon and a color of its own.
@@ -60,7 +62,7 @@ defmodule MastheadWeb.AdminLive.Components do
   attr :active, :atom,
     default: nil,
     doc:
-      ":overview | :stats | :posts | :pages | :uploads | :theme | :users | :settings | :checklist | :modules | :forms | :products | :sites | :marketplace | :themes | :account | :admin | :growth"
+      ":overview | :stats | :posts | :pages | :uploads | :theme | :users | :settings | :checklist | :modules | :forms | :products | :orders | :sites | :marketplace | :themes | :account | :admin | :growth"
 
   attr :action_count, :integer,
     default: nil,
@@ -742,6 +744,57 @@ defmodule MastheadWeb.AdminLive.Components do
     end
   end
 
+  attr :site, :map, required: true
+  attr :key, :string, required: true, doc: "the module this page is about"
+
+  @doc """
+  Says so when the site's theme has no place for a module that is on. That can't be chosen,
+  but it can come about: a payment that comes through after the theme was changed.
+  """
+  def theme_notice(assigns) do
+    ~H"""
+    <p :if={not Support.supports_module?(@site, @key)} class="module-notice">
+      Your theme doesn't support {Modules.get(@key).name}, so visitors don't see it.
+      <.link navigate={~p"/#{@site.slug}/theme?#{[module: @key]}"}>Choose a theme that does</.link>
+    </p>
+    """
+  end
+
+  attr :theme, :map, required: true
+
+  @doc "Which modules a theme supports, in small print."
+  def theme_modules(assigns) do
+    assigns = assign(assigns, :modules, supported_modules(assigns.theme))
+
+    ~H"""
+    <span :if={@modules != []} class="theme-modules">Works with {Support.names(@modules)}</span>
+    """
+  end
+
+  defp supported_modules(theme) do
+    keys = if Modules.enabled?(), do: Support.supported(theme), else: []
+    Enum.filter(Modules.catalogue(), &(&1.key in keys))
+  end
+
+  @doc "The modules to filter themes on, as `{name, key}`; none while the feature is off."
+  def module_filters do
+    if Modules.enabled?(),
+      do:
+        for(
+          module <- Modules.catalogue(),
+          module.key in Support.keys(),
+          do: {module.name, module.key}
+        ),
+      else: []
+  end
+
+  @doc "The module a `?module=` in the address names, or nil."
+  def module_filter(params), do: Enum.find(Support.keys(), &(&1 == params["module"]))
+
+  @doc "The themes that support module `key`; all of them without one."
+  def with_module(themes, nil), do: themes
+  def with_module(themes, key), do: Enum.filter(themes, &Support.supports?(&1, [key]))
+
   attr :id, :string, default: nil
   attr :class, :any, default: nil
   slot :inner_block, required: true
@@ -1202,12 +1255,6 @@ defmodule MastheadWeb.AdminLive.Components do
         >
           <.icon_image /> Insert image
         </button>
-        <.live_component
-          module={MastheadWeb.AdminLive.FormPicker}
-          id={@entity <> "-form-picker"}
-          site={@site}
-          editor_id={@entity <> "-body-editor-" <> @format}
-        />
         <button
           :if={@format == "html"}
           type="button"

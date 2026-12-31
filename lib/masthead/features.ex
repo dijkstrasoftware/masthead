@@ -8,6 +8,8 @@ defmodule Masthead.Features do
     visitors straight to the login screen.
   * `modules` — features an owner adds per site, free or paid
     (`Masthead.Modules`).
+  * `ecommerce` — next to `modules`: lets sites add the Ecommerce module
+    (`Masthead.Shop`), which takes payments with Stripe Connect.
   """
 
   def enabled?(feature) when is_binary(feature) do

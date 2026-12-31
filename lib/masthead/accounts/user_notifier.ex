@@ -7,6 +7,7 @@ defmodule Masthead.Accounts.UserNotifier do
   fallback for deliverability. Callers pass fully-built URLs; this module
   does not know routes.
   """
+  alias Masthead.Products
   alias Masthead.Workers.Email
 
   @accent "#2563eb"
@@ -334,11 +335,123 @@ defmodule Masthead.Accounts.UserNotifier do
     )
   end
 
+  # ---- orders ----
+  #
+  # The first three go to a shop's customer, who has never heard of Masthead: they are
+  # sent in the shop's name, and answers go to the shop.
+
+  @doc "Confirms an order that was paid."
+  def deliver_order_confirmation(order, site, settings) do
+    deliver_for_shop(order, site, settings, "Your order #{order.number} at #{site.name}", [
+      "Thank you for your order. #{site.name} has received your payment.",
+      delivery_text(order, settings)
+    ])
+  end
+
+  @doc "Tells the customer that their order is on its way, or ready."
+  def deliver_order_fulfilled(%{delivery: "pickup"} = order, site, settings) do
+    deliver_for_shop(order, site, settings, "Your order #{order.number} is ready", [
+      "Your order at #{site.name} is ready to be picked up.",
+      delivery_text(order, settings)
+    ])
+  end
+
+  def deliver_order_fulfilled(order, site, settings) do
+    deliver_for_shop(order, site, settings, "Your order #{order.number} is on its way", [
+      "Your order at #{site.name} has been sent."
+    ])
+  end
+
+  @doc "Tells the customer that they get their money back."
+  def deliver_order_refunded(order, site, settings) do
+    deliver_for_shop(order, site, settings, "Refund for your order #{order.number}", [
+      "#{site.name} has refunded your order. The money returns the way you paid, which can take a few days."
+    ])
+  end
+
+  defp delivery_text(%{delivery: "pickup"}, %{"pickup_info" => ""}),
+    do: "You chose to pick it up."
+
+  defp delivery_text(%{delivery: "pickup"}, %{"pickup_info" => info}),
+    do: "You chose to pick it up: #{info}"
+
+  defp delivery_text(order, _settings),
+    do: "It will be sent to: #{Enum.join(address_lines(order), ", ")}"
+
+  defp deliver_for_shop(order, site, settings, subject, texts) do
+    contact = "Questions? Reply to this email or write to #{settings["email"]}."
+    rows = order_rows(order)
+
+    text =
+      Enum.join(
+        texts ++ [Enum.map_join(rows, "\n", fn {a, b} -> "#{a}: #{b}" end), contact],
+        "\n\n"
+      )
+
+    html = Enum.map(texts, &paragraph/1) ++ [table(rows), muted(contact)]
+
+    deliver(order.email, subject, text <> "\n", layout(html, brand: site.name),
+      from_name: site.name,
+      reply_to: settings["email"]
+    )
+  end
+
+  @doc "Tells a member that their shop sold something."
+  def deliver_order_received(user, site, order) do
+    who = [order.name, order.email, order.phone] |> Enum.reject(&(&1 in [nil, ""]))
+    how = if order.delivery == "pickup", do: "Pickup", else: Enum.join(address_lines(order), ", ")
+    rows = order_rows(order) ++ [{"Customer", Enum.join(who, ", ")}, {"Delivery", how}]
+    intro = ~s(Order #{order.number} on "#{site.name}" has been paid.)
+    text = Enum.map_join(rows, "\n", fn {label, value} -> "#{label}: #{value}" end)
+
+    deliver(
+      user.email,
+      "New order on #{site.name}: #{money(order.total_cents, order)}",
+      "#{intro}\n\n#{text}\n",
+      layout([paragraph(intro), table(rows)])
+    )
+  end
+
+  defp order_rows(order) do
+    items =
+      for item <- order.items do
+        {"#{item["quantity"]} × #{item["name"]}",
+         money(item["quantity"] * item["price_cents"], order)}
+      end
+
+    shipping =
+      if order.delivery == "shipping", do: [{"Shipping", money(order.shipping_cents, order)}]
+
+    items ++ List.wrap(shipping) ++ [{"Total", money(order.total_cents, order)}]
+  end
+
+  defp money(cents, order), do: Products.format_price(cents, order.currency)
+
+  @doc "An order's address as lines, the name first."
+  def address_lines(%{address: nil}), do: []
+
+  def address_lines(%{name: name, address: address}) do
+    town = [address["postal_code"], address["city"]] |> Enum.reject(&(&1 in [nil, ""]))
+
+    Enum.reject(
+      [
+        name,
+        address["line1"],
+        address["line2"],
+        Enum.join(town, " "),
+        address["state"],
+        address["country"]
+      ],
+      &(&1 in [nil, ""])
+    )
+  end
+
   # ---- delivery ----
 
   # Enqueue rather than send inline so a flaky provider retries.
-  defp deliver(to, subject, text_body, html_body) do
+  defp deliver(to, subject, text_body, html_body, sender \\ []) do
     %{to: to, subject: subject, text_body: text_body, html_body: html_body}
+    |> Map.merge(Map.new(sender))
     |> Email.new()
     |> Oban.insert()
 
@@ -349,6 +462,7 @@ defmodule Masthead.Accounts.UserNotifier do
 
   defp layout(inner, opts \\ []) do
     footer = Keyword.get(opts, :footer)
+    brand = opts |> Keyword.get(:brand, "Masthead") |> esc()
     inner_html = inner |> List.flatten() |> Enum.join("\n")
 
     """
@@ -367,7 +481,7 @@ defmodule Masthead.Accounts.UserNotifier do
                 <tr>
                   <td style="padding:24px 28px 0;font-family:#{@font};">
                     <span style="color:#{@accent};font-size:18px;vertical-align:middle;">&#9679;</span>
-                    <span style="color:#{@ink};font-weight:700;font-size:18px;vertical-align:middle;">Masthead</span>
+                    <span style="color:#{@ink};font-weight:700;font-size:18px;vertical-align:middle;">#{brand}</span>
                   </td>
                 </tr>
                 <tr>
@@ -391,6 +505,16 @@ defmodule Masthead.Accounts.UserNotifier do
 
   defp paragraph(text) do
     ~s(<p style="color:#{@body_fg};font-size:15px;line-height:1.6;margin:0 0 16px;">#{esc(text)}</p>)
+  end
+
+  defp table(rows) do
+    cells =
+      Enum.map_join(rows, "\n", fn {label, value} ->
+        ~s(<tr><td style="padding:8px 12px 8px 0;border-top:1px solid #{@rule};">#{esc(label)}</td>) <>
+          ~s(<td align="right" style="padding:8px 0;border-top:1px solid #{@rule};">#{esc(value)}</td></tr>)
+      end)
+
+    ~s(<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="color:#{@body_fg};font-family:#{@font};font-size:15px;line-height:1.5;margin:0 0 16px;">#{cells}</table>)
   end
 
   defp muted(text) do

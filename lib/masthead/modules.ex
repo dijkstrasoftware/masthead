@@ -16,15 +16,17 @@ defmodule Masthead.Modules do
   alias Masthead.Accounts.UserNotifier
   alias Masthead.Modules.{Event, SiteModule}
   alias Masthead.Sites.Site
+  alias Masthead.Themes.Support
 
   # `monthly` is in cents, and nil for a free module. A year costs ten months.
+  # `available` names the feature a module is behind until it is ready for everyone.
   @catalogue [
     %{
       key: "forms",
       name: "Forms",
       summary: "Contact, quote and order forms",
       description:
-        "Build forms and put them on any page. Messages arrive here and in your inbox. " <>
+        "Build forms and pick them in your pages and theme. Messages arrive here and in your inbox. " <>
           "50 messages a month, or unlimited with a site license.",
       monthly: nil,
       available: true
@@ -44,9 +46,9 @@ defmodule Masthead.Modules do
       name: "Ecommerce",
       summary: "Sell online",
       description:
-        "Everything in Products, plus a checkout, online payments to your own account, and orders.",
+        "Everything in Products, plus a cart, online payments to your own account, and orders.",
       monthly: 1000,
-      available: false
+      available: {:feature, "ecommerce"}
     },
     %{
       key: "bookings",
@@ -61,13 +63,27 @@ defmodule Masthead.Modules do
   @keys Enum.map(@catalogue, & &1.key)
   @free for %{monthly: nil, key: key} <- @catalogue, do: key
   @product_prefix "masthead_module_"
+  # What a module has inside it.
+  @includes %{"ecommerce" => ["products"]}
 
   def enabled?, do: Features.enabled?("modules")
 
   # ---- the catalogue ----
 
-  def catalogue, do: @catalogue
-  def get(key), do: Enum.find(@catalogue, &(&1.key == key))
+  def catalogue, do: Enum.map(@catalogue, &%{&1 | available: available?(&1.available)})
+  def get(key), do: Enum.find(catalogue(), &(&1.key == key))
+
+  defp available?({:feature, name}), do: Features.enabled?(name)
+  defp available?(available), do: available
+
+  @doc "The modules that are inside module `key`."
+  def included(key), do: Map.get(@includes, key, [])
+
+  @doc "The module of `site` that already brings `key` along, or nil."
+  def included_in(%Site{} = site, key) do
+    Enum.find(Map.keys(@includes), &(key in included(&1) and active?(fetch(site, &1))))
+  end
+
   def free?(key), do: key in @free
 
   @doc "Whether an owner can add it today: not \"coming soon\", and the feature is on."
@@ -107,14 +123,15 @@ defmodule Masthead.Modules do
     do: Repo.get_by(SiteModule, site_id: site_id, module: key)
 
   @doc "Whether `site` can use module `key` right now."
-  def on?(%Site{} = site, key), do: enabled?() and active?(fetch(site, key))
+  def on?(%Site{} = site, key),
+    do: enabled?() and (active?(fetch(site, key)) or included_in(site, key) != nil)
 
   @doc "The site's working modules, as catalogue entries in catalogue order."
   def list_on(%Site{} = site), do: if(enabled?(), do: working(list(site)), else: [])
 
   defp working(rows) do
-    active = for row <- rows, active?(row), do: row.module
-    Enum.filter(@catalogue, &(&1.key in active))
+    active = for row <- rows, active?(row), key <- [row.module | included(row.module)], do: key
+    Enum.filter(catalogue(), &(&1.key in active))
   end
 
   @doc "`on?/2` for a row already loaded, without the feature flag."
@@ -130,27 +147,33 @@ defmodule Masthead.Modules do
 
   @doc "Adds a free module. Paid ones go through `Masthead.Billing.buy/4`."
   def add_free(%Site{} = site, key) when key in @free do
-    if for_sale?(key),
-      do: {:ok, change(site, key, %{status: "active", expires_at: nil})},
-      else: {:error, "This module isn't available."}
+    with :ok <- check_for_sale(key),
+         :ok <- Support.check_module(site, key),
+         do: {:ok, change(site, key, %{status: "active", expires_at: nil})}
   end
+
+  defp check_for_sale(key),
+    do: if(for_sale?(key), do: :ok, else: {:error, "This module isn't available."})
 
   def remove_free(%Site{} = site, key) when key in @free,
     do: {:ok, change(site, key, %{status: "canceled"})}
 
   @doc "The modules a platform admin can give a site: the paid ones that exist by now."
-  def giftable, do: Enum.filter(@catalogue, &(for_sale?(&1.key) and not free?(&1.key)))
+  def giftable, do: Enum.filter(catalogue(), &(for_sale?(&1.key) and not free?(&1.key)))
 
   @doc """
   Gives a site a paid module for `months`, on top of what it has left. No payment.
 
   `{:error, :subscribed}` while the site pays for the module: the next renewal
-  would overwrite the gift.
+  would overwrite the gift. `{:error, reason}` when the site's theme doesn't support it.
   """
   def gift(%Site{} = site, key, months)
       when key in @keys and key not in @free and is_integer(months) and months > 0 do
     row = fetch(site, key)
-    if subscribed?(row), do: {:error, :subscribed}, else: {:ok, extend(site, key, row, months)}
+
+    with :ok <- if(subscribed?(row), do: {:error, :subscribed}, else: :ok),
+         :ok <- Support.check_module(site, key),
+         do: {:ok, extend(site, key, row, months)}
   end
 
   @doc "Whether the module is a line on a subscription that still bills or runs."
@@ -163,11 +186,16 @@ defmodule Masthead.Modules do
     change(site, key, attrs, "granted")
   end
 
-  @doc "Merges `settings` into the module's own."
+  @doc "Merges `settings` into the module's own, also when it is on as part of another."
   def put_settings(%Site{} = site, key, settings) do
-    row = fetch(site, key)
-    row |> Ecto.Changeset.change(settings: Map.merge(row.settings, settings)) |> Repo.update()
+    row = fetch(site, key) || off(site, key)
+
+    row
+    |> Ecto.Changeset.change(settings: Map.merge(row.settings, settings))
+    |> Repo.insert_or_update()
   end
+
+  defp off(site, key), do: %SiteModule{site_id: site.id, module: key, status: "canceled"}
 
   def setting(%Site{} = site, key, name, default \\ nil) do
     case fetch(site, key) do
@@ -192,7 +220,7 @@ defmodule Masthead.Modules do
     for key <- keys, not stale?(event, find(rows, key)), do: change(site, key, line_state(event))
 
     for row <- rows, attached?(row, subscription_id), row.module not in keys do
-      change(site, row.module, detached_state(row))
+      change(site, row.module, detached_state(row, keys))
     end
 
     :ok
@@ -226,10 +254,12 @@ defmodule Masthead.Modules do
     }
   end
 
-  defp detached_state(%SiteModule{status: status}) when status in ~w(active canceling),
-    do: %{status: "canceling", subscription_id: nil}
-
-  defp detached_state(_row), do: %{status: "canceled", subscription_id: nil}
+  # A module that is now part of a larger one was paid back, so nothing is left of it.
+  defp detached_state(row, keys) do
+    swapped? = Enum.any?(keys, &(row.module in included(&1)))
+    left? = row.status in ~w(active canceling) and not swapped?
+    %{status: if(left?, do: "canceling", else: "canceled"), subscription_id: nil}
+  end
 
   # ---- writing ----
 
@@ -246,7 +276,7 @@ defmodule Masthead.Modules do
     old = fetch(site, key)
 
     row =
-      (old || %SiteModule{site_id: site.id, module: key, status: "canceled"})
+      (old || off(site, key))
       |> Ecto.Changeset.change(attrs)
       |> Repo.insert_or_update!()
 

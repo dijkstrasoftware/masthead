@@ -48,3 +48,4 @@ config :swoosh, :api_client, false
 config :masthead, Oban, testing: :manual
 
 config :masthead, :payments, Masthead.Payments.Stub
+config :masthead, :shop_payments, Masthead.Shop.Local

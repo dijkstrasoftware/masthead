@@ -63,8 +63,7 @@ end
 
 defmodule Masthead.Payments.Stripe do
   @moduledoc """
-  Real Stripe client, over `:hackney` (the app's only HTTP client). Stripe's
-  REST API is form-encoded in, JSON out. Requires:
+  Real Stripe client, through `Masthead.Payments.StripeApi`. Requires:
 
     * `STRIPE_SECRET_KEY` — the secret API key
     * `STRIPE_WEBHOOK_SECRET` — the endpoint's signing secret (`whsec_…`)
@@ -72,17 +71,16 @@ defmodule Masthead.Payments.Stripe do
   Neither is required at boot: an install without them runs fine and simply
   cannot sell, the same posture as custom domains without `FLY_API_TOKEN`.
 
-  Two Stripe quirks are handled here so nothing else has to know about them.
-  A `Stripe-Signature` header carries more than one `v1=` while a signing
-  secret is being rotated, so any one of them matching is enough. And Stripe
-  moved `current_period_end` from the subscription root onto each item in API
+  Stripe moved `current_period_end` from the subscription root onto each item in API
   version 2025-03-31, so both locations are read — which one arrives depends
   on the version pinned by the account sending the webhook.
   """
   @behaviour Masthead.Payments
 
+  import Masthead.Payments.StripeApi, only: [get: 1, post: 2]
+  alias Masthead.Payments.StripeApi
+
   @modules_prefix "masthead_module_"
-  @tolerance 300
 
   @impl true
   def checkout_url(%{site_id: site_id, amount: amount, interval: interval} = params) do
@@ -206,13 +204,8 @@ defmodule Masthead.Payments.Stripe do
 
   @impl true
   def parse_event(raw_body, headers) do
-    with {:ok, secret} <- webhook_secret(),
-         {:ok, timestamp, signatures} <- split_signature(headers),
-         :ok <- check_freshness(timestamp),
-         :ok <- check_mac(secret, timestamp, raw_body, signatures),
-         {:ok, json} <- Jason.decode(raw_body) do
-      normalize(json)
-    end
+    with {:ok, json} <- StripeApi.verified(raw_body, headers, "STRIPE_WEBHOOK_SECRET"),
+         do: normalize(json)
   end
 
   defp customer_param(%{customer_id: id}) when is_binary(id), do: [{"customer", id}]
@@ -220,43 +213,6 @@ defmodule Masthead.Payments.Stripe do
 
   defp fetch_url(%{"url" => url}) when is_binary(url), do: {:ok, url}
   defp fetch_url(_body), do: {:error, "the payment provider returned no checkout link"}
-
-  defp split_signature(headers) do
-    parts =
-      for {"stripe-signature", value} <- headers,
-          pair <- String.split(value, ","),
-          [key, part] <- [String.split(String.trim(pair), "=", parts: 2)],
-          do: {key, part}
-
-    case {List.keyfind(parts, "t", 0), for({"v1", part} <- parts, do: part)} do
-      {{"t", timestamp}, [_ | _] = signatures} -> {:ok, timestamp, signatures}
-      _ -> {:error, "missing or malformed signature header"}
-    end
-  end
-
-  defp check_freshness(timestamp) do
-    case Integer.parse(timestamp) do
-      {sent, ""} -> within_tolerance(sent)
-      _ -> {:error, "malformed webhook timestamp"}
-    end
-  end
-
-  defp within_tolerance(sent) do
-    if abs(sent - System.system_time(:second)) <= @tolerance,
-      do: :ok,
-      else: {:error, "webhook timestamp outside the tolerance window"}
-  end
-
-  defp check_mac(secret, timestamp, raw_body, signatures) do
-    expected =
-      :hmac
-      |> :crypto.mac(:sha256, secret, timestamp <> "." <> raw_body)
-      |> Base.encode16(case: :lower)
-
-    if Enum.any?(signatures, &Plug.Crypto.secure_compare(&1, expected)),
-      do: :ok,
-      else: {:error, "invalid webhook signature"}
-  end
 
   defp normalize(%{"type" => "customer.subscription." <> _, "data" => %{"object" => object}}),
     do: normalize_subscription(object)
@@ -303,48 +259,6 @@ defmodule Masthead.Payments.Stripe do
     case seconds do
       n when is_integer(n) -> n |> DateTime.from_unix!() |> DateTime.truncate(:second)
       _ -> nil
-    end
-  end
-
-  defp get(path), do: call(:get, path, [])
-  defp post(path, params), do: call(:post, path, params)
-
-  defp call(method, path, params) do
-    with {:ok, key} <- secret_key() do
-      headers = [
-        {"Authorization", "Bearer " <> key},
-        {"Content-Type", "application/x-www-form-urlencoded"}
-      ]
-
-      request(method, base() <> path, headers, URI.encode_query(params))
-    end
-  end
-
-  # Tests point this at a fake Stripe.
-  defp base, do: Application.get_env(:masthead, :stripe_api, "https://api.stripe.com/v1")
-
-  defp request(method, url, headers, body) do
-    case :hackney.request(method, url, headers, body, [:with_body, recv_timeout: 15_000]) do
-      {:ok, status, _headers, resp} when status in 200..299 -> Jason.decode(resp)
-      {:ok, _status, _headers, resp} -> {:error, error_message(resp)}
-      {:error, reason} -> {:error, "could not reach the payment provider: #{inspect(reason)}"}
-    end
-  end
-
-  defp error_message(resp) do
-    case Jason.decode(resp) do
-      {:ok, %{"error" => %{"message" => message}}} -> message
-      _ -> "the payment provider rejected the request"
-    end
-  end
-
-  defp secret_key, do: env("STRIPE_SECRET_KEY")
-  defp webhook_secret, do: env("STRIPE_WEBHOOK_SECRET")
-
-  defp env(name) do
-    case System.get_env(name) do
-      value when is_binary(value) and value != "" -> {:ok, value}
-      _ -> {:error, "billing is not configured"}
     end
   end
 end

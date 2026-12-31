@@ -1451,6 +1451,7 @@ a.row-title:focus-visible::after { outline: 2px solid var(--accent); outline-off
 }
 
 .pill {
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
@@ -6436,6 +6437,26 @@ button.growth-num:hover { color: var(--accent); text-decoration: underline dotte
   border-radius: var(--radius);
   font-size: var(--text-base);
 }
+.module-notice ul { margin: 0.4rem 0 0; padding-left: 1.2rem; list-style: disc; }
+.module-notice-good { background: var(--good-soft); border-color: #86efac; color: #166534; }
+/* Closed it says which countries; open, it shows the boxes to tick. */
+.country-list > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: var(--text-base);
+  font-weight: 500;
+  list-style: none;
+  cursor: pointer;
+}
+.country-list > summary::-webkit-details-marker { display: none; }
+.country-list > summary > .muted { margin-left: auto; font-weight: 400; text-align: right; }
+.country-list > summary::after { content: "\25B8"; color: var(--muted); transition: transform 0.15s ease; }
+.country-list[open] > summary::after { transform: rotate(90deg); }
+.country-list > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 0.6rem 1rem; padding-top: 0.9rem; }
+.settings-fields:has([name="shop[pickup]"]:not(:checked)) > .needs-pickup,
+.settings-fields:has([name="shop[shipping]"]:not(:checked)) > .needs-shipping { display: none; }
+.module-theme { color: var(--fg); }
 .module-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
@@ -6459,7 +6480,7 @@ button.growth-num:hover { color: var(--accent); text-decoration: underline dotte
 .module-icon { width: 26px; height: 26px; }
 .module-card-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: auto; padding-top: 0.6rem; }
 .plan-grid-single { grid-template-columns: 1fr; }
-.module-settings { margin-top: 1.5rem; }
+.module-settings { margin-top: 2.5rem; }
 
 .form-field-row {
   display: flex;
@@ -6546,26 +6567,6 @@ button.growth-num:hover { color: var(--accent); text-decoration: underline dotte
   .manage-controls { width: 100%; }
   .manage-controls select, .manage-unit { flex: 1; width: auto; }
 }
-.form-picker { display: contents; }
-.form-picker-list { display: grid; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
-.form-picker-list button {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-  width: 100%;
-  padding: 0.8rem 1rem;
-  font: inherit;
-  text-align: left;
-  color: var(--fg);
-  background: var(--card);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
-  cursor: pointer;
-}
-.form-picker-list button:hover, .form-picker-list button:focus-visible { border-color: var(--accent); }
-.form-picker-list button > :first-child { font-weight: 600; overflow-wrap: anywhere; }
-.form-picker-list button > :last-child { flex-shrink: 0; font-size: var(--text-base); }
 .message-short {
   display: block;
   max-width: 26rem;

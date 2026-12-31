@@ -116,7 +116,7 @@ The release refuses to boot without these.
 | `ECTO_IPV6` | — | `true` to connect to Postgres over IPv6 |
 | `DNS_CLUSTER_QUERY` | — | DNS name used to cluster multiple nodes |
 | `MAIL_FROM_NAME` | `Masthead` | Display name on outgoing email |
-| `FEATURES` | — | Comma-separated optional features. `homepage` shows the marketing homepage at `/`; without it, `/` redirects to the login screen. `modules` lets owners add features to a site (Forms, Products). |
+| `FEATURES` | — | Comma-separated optional features. `homepage` shows the marketing homepage at `/`; without it, `/` redirects to the login screen. `modules` lets owners add features to a site (Forms, Products); the site's theme has to support them. |
 
 ### Optional — object storage (S3-compatible)
 
@@ -165,6 +165,16 @@ license months from the `/admin` console.
 | `LICENSE_CURRENCY` | `eur` | Currency for checkout and price display |
 
 Prices are created inline at checkout, so no Stripe products need to exist.
+
+### Optional — shops (Stripe Connect)
+
+With `FEATURES=modules,ecommerce`, sites can add the Ecommerce module. Each shop gets a
+Stripe account of its own and is the seller; Masthead never holds the money and takes no
+share. Besides `STRIPE_SECRET_KEY` it needs Connect switched on in the Stripe dashboard, and:
+
+| Var | Purpose |
+|---|---|
+| `STRIPE_CONNECT_WEBHOOK_SECRET` | Signing secret of a second webhook endpoint, at `https://<PHX_HOST>/webhooks/shop`, for events from **connected accounts**: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired` and `charge.refunded` |
 
 ### Optional — custom domains (Fly.io only)
 

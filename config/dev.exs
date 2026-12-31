@@ -96,3 +96,4 @@ config :phoenix_live_view,
 
 # Checkout and billing are pages of the app itself; no money moves.
 config :masthead, :payments, Masthead.Payments.Local
+config :masthead, :shop_payments, Masthead.Shop.Local

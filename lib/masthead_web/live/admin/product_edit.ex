@@ -5,8 +5,10 @@ defmodule MastheadWeb.AdminLive.ProductEdit do
   on_mount {MastheadWeb.AdminLive.Hooks, {:module_on, "products"}}
 
   import MastheadWeb.AdminLive.Components
+  import MastheadWeb.AdminLive.ThemeOptions, only: [theme_options: 1, theme_options_picker: 1]
   alias Masthead.Products
   alias Masthead.Products.Product
+  alias MastheadWeb.AdminLive.ThemeOptions
 
   @impl true
   def mount(params, _session, socket) do
@@ -20,10 +22,12 @@ defmodule MastheadWeb.AdminLive.ProductEdit do
        title: title,
        product: product,
        currency: Products.settings(socket.assigns.site)["currency"],
+       shop?: Masthead.Modules.on?(socket.assigns.site, "ecommerce"),
        categories: socket.assigns.site.id |> Products.list_products() |> Products.categories(),
        slug: product.slug
      )
      |> assign_images(product.image_ids)
+     |> ThemeOptions.init(:product_options, product.product_options)
      |> assign_form(Products.change_product(product))}
   end
 
@@ -44,7 +48,10 @@ defmodule MastheadWeb.AdminLive.ProductEdit do
     changeset = Products.change_product(socket.assigns.product, params)
 
     {:noreply,
-     socket |> assign(slug: params["slug"]) |> assign_form(%{changeset | action: :validate})}
+     socket
+     |> assign(slug: params["slug"])
+     |> ThemeOptions.merge(params["product_options"])
+     |> assign_form(%{changeset | action: :validate})}
   end
 
   def handle_event("remove_image", %{"index" => index}, socket) do
@@ -54,7 +61,13 @@ defmodule MastheadWeb.AdminLive.ProductEdit do
 
   def handle_event("save", %{"product" => params}, socket) do
     site = socket.assigns.site
-    params = Map.put(params, "image_ids", socket.assigns.image_ids)
+    socket = ThemeOptions.merge(socket, params["product_options"])
+
+    params =
+      Map.merge(params, %{
+        "image_ids" => socket.assigns.image_ids,
+        "product_options" => ThemeOptions.values(socket)
+      })
 
     case save(site, socket.assigns.product, params) do
       {:ok, product} ->
@@ -231,6 +244,20 @@ defmodule MastheadWeb.AdminLive.ProductEdit do
                 checked={@form[:available].value in [true, "true"]}
               /> Available; untick when it is sold out
             </label>
+            <label :if={@shop? or @form[:stock].value not in [nil, ""]}>
+              In stock
+              <input
+                type="number"
+                name="product[stock]"
+                value={@form[:stock].value}
+                min="0"
+                phx-debounce="blur"
+              />
+              <small>
+                Orders are taken off it, and at 0 it is sold out. Leave it empty to not count.
+              </small>
+              <.error field={@form[:stock]} />
+            </label>
             <label>
               Address
               <input
@@ -257,6 +284,8 @@ defmodule MastheadWeb.AdminLive.ProductEdit do
           </div>
         </section>
 
+        <.theme_options options={@theme_options} prefix="product[product_options]" />
+
         <div class="save-bar">
           <.link navigate={~p"/#{@site.slug}/products"} class="btn">Cancel</.link>
           <button type="submit" class="btn btn-primary" data-shortcut="save">Save product</button>
@@ -271,6 +300,7 @@ defmodule MastheadWeb.AdminLive.ProductEdit do
         images_only
         title="Choose a photo"
       />
+      <.theme_options_picker site={@site} />
     </.shell>
     """
   end
