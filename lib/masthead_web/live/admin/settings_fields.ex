@@ -37,7 +37,7 @@ defmodule MastheadWeb.AdminLive.SettingsFields do
   """
   use Phoenix.Component
 
-  alias Masthead.{Forms, Modules, Products, Uploads}
+  alias Masthead.{Bookings, Forms, Modules, Products, Uploads}
   alias Masthead.Themes.Support
 
   @module_types Support.types()
@@ -89,6 +89,9 @@ defmodule MastheadWeb.AdminLive.SettingsFields do
 
   defp choices("form", site),
     do: for(form <- Forms.list_forms(site.id), do: {form.name, to_string(form.id)})
+
+  defp choices("service", site),
+    do: for(service <- Bookings.list_services(site.id), do: {service.name, to_string(service.id)})
 
   defp choices("product", site),
     do:

@@ -614,7 +614,8 @@ defmodule Masthead.Themes.Package do
       "post_options" => Enum.map(m.post_options, &Manifest.field_to_map/1),
       "modules" => m.modules,
       "form_options" => Enum.map(m.form_options, &Manifest.field_to_map/1),
-      "product_options" => Enum.map(m.product_options, &Manifest.field_to_map/1)
+      "product_options" => Enum.map(m.product_options, &Manifest.field_to_map/1),
+      "service_options" => Enum.map(m.service_options, &Manifest.field_to_map/1)
     }
   end
 

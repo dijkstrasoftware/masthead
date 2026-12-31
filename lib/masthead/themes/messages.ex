@@ -10,6 +10,26 @@ defmodule Masthead.Themes.Messages do
   """
 
   @groups %{
+    "booking_texts" => %{
+      "services_title" => "Book an appointment",
+      "booking_title" => "Your appointment",
+      "name" => "Name",
+      "email_label" => "Email",
+      "phone" => "Phone",
+      "note" => "Anything we should know?",
+      "weekdays" => "Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday",
+      "months" =>
+        "January, February, March, April, May, June, July, August, September, October, " <>
+          "November, December",
+      "taken" => "Sorry, that time isn't free any more. Please choose another.",
+      "check_details" => "Please check your details and book again.",
+      "check_fields" => "Please check the marked fields.",
+      "too_many_bookings" =>
+        "You have made several appointments today. Please get in touch instead.",
+      "required" => "Please fill this in.",
+      "email" => "This doesn't look like an email address.",
+      "too_long" => "This is too long."
+    },
     "form_texts" => %{
       "required" => "Please fill this in.",
       "too_long" => "This is too long.",
@@ -41,6 +61,7 @@ defmodule Masthead.Themes.Messages do
     }
   }
 
+  # Forms and bookings share a few. Those are about a form, unless a group is named.
   @groups_by_code for {group, texts} <- @groups,
                       {code, _text} <- texts,
                       into: %{},
@@ -51,23 +72,22 @@ defmodule Masthead.Themes.Messages do
 
   @doc """
   The text of a message, as the theme's `tokens` have it. A message is a code, or
-  `{code, values}`; nil stays nil.
+  `{code, values}`; nil stays nil. `group` is only needed for one that is in several.
   """
-  def text(_tokens, nil), do: nil
-  def text(tokens, code) when is_binary(code), do: text(tokens, {code, %{}})
+  def text(tokens, message, group \\ nil)
+  def text(_tokens, nil, _group), do: nil
+  def text(tokens, code, group) when is_binary(code), do: text(tokens, {code, %{}}, group)
 
-  def text(tokens, {code, values}) do
-    group = Map.fetch!(@groups_by_code, code)
-    chosen(tokens[group], code) |> fill(tokens, values)
+  def text(tokens, {code, values}, group) do
+    group = group || Map.fetch!(@groups_by_code, code)
+    (chosen(tokens[group], code) || @groups[group][code]) |> fill(tokens, values)
   end
 
-  defp chosen(%{} = texts, code), do: given(texts[code]) || default(code)
-  defp chosen(_not_declared, code), do: default(code)
+  defp chosen(%{} = texts, code), do: given(texts[code])
+  defp chosen(_not_declared, _code), do: nil
 
   defp given(text) when text in [nil, ""], do: nil
   defp given(text), do: to_string(text)
-
-  defp default(code), do: @groups[@groups_by_code[code]][code]
 
   defp fill(text, tokens, values) do
     Enum.reduce(values, text, fn {name, value}, text ->

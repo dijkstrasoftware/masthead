@@ -3,10 +3,10 @@ defmodule Masthead.CLI.ModuleTools do
   The CLI's tools for modules, offered while the `modules` feature is on. Same shape
   as `Masthead.CLI.Tools`, which runs them.
 
-  Not here on purpose: buying and cancelling, what visitors sent with a form, and a shop's
-  orders, refunds and Stripe account. Those stay with a person in the admin.
+  Not here on purpose: buying and cancelling, what visitors sent with a form, a shop's
+  orders, refunds and Stripe account, and appointments. Those stay with a person in the admin.
   """
-  alias Masthead.{Forms, Modules, Products, Shop, Themes, Uploads}
+  alias Masthead.{Bookings, Forms, Modules, Products, Shop, Themes, Uploads}
   alias Masthead.Forms.Field
   alias Masthead.Themes.{Choices, Manifest, OptionValues, Support}
 
@@ -88,6 +88,44 @@ defmodule Masthead.CLI.ModuleTools do
 
   @catalogue %{currency: %{type: "string", enum: Products.currencies()}}
 
+  @service %{
+    name: @string,
+    minutes: %{type: "integer", description: "How long it takes."},
+    description: %{type: "string", description: "One sentence."},
+    service_options: %{
+      type: "object",
+      description: "Values for the theme's service_options (get_theme)."
+    }
+  }
+
+  @bookings %{
+    email: %{type: "string", description: "Where customers can reach the site. They see it."},
+    timezone: %{type: "string", description: "Such as Europe/Amsterdam."},
+    hours: %{
+      type: "object",
+      description:
+        "Opening hours by weekday, 1 (Monday) to 7 (Sunday), such as 9:00-12:00, 13:00-17:00; empty is closed. Days left out stay as they are.",
+      properties: Map.new(Bookings.days(), &{String.to_atom(&1), @string})
+    },
+    days_off: %{type: "array", items: @string, description: "All dates closed: 2027-12-25."},
+    notice_hours: %{type: "integer", description: "How many hours beforehand one can still book."},
+    days_ahead: %{type: "integer", description: "How many days ahead one can book."}
+  }
+
+  @booking_tools [
+    {:read, "get_bookings",
+     "What can be booked, the hours, whether visitors can book, and what is missing for that.",
+     %{}, []},
+    {:write, "update_bookings", "Changes the hours and settings. Only what is given changes.",
+     @bookings, []},
+    {:write, "create_service", "Makes something that can be booked. Needs the module bookings.",
+     @service, ["name", "minutes"]},
+    {:write, "update_service", "Changes a service. Only what is given changes.",
+     Map.put(@service, :service, %{type: "integer", description: "Its id."}), ["service"]},
+    {:write, "delete_service", "Deletes a service. Appointments made for it stay.",
+     %{service: %{type: "integer", description: "Its id."}}, ["service"]}
+  ]
+
   @shop_tools [
     {:read, "get_shop", "The shop's settings, whether it is open, and what is missing for that.",
      %{}, []},
@@ -117,12 +155,12 @@ defmodule Masthead.CLI.ModuleTools do
   ]
 
   def tools do
-    cond do
-      not Modules.enabled?() -> []
-      Modules.for_sale?("ecommerce") -> @tools ++ @shop_tools
-      true -> @tools
-    end
+    if Modules.enabled?(),
+      do: @tools ++ for_sale("ecommerce", @shop_tools) ++ for_sale("bookings", @booking_tools),
+      else: []
   end
+
+  defp for_sale(key, tools), do: if(Modules.for_sale?(key), do: tools, else: [])
 
   def run("list_modules", site, _input) do
     on = for module <- Modules.list_on(site), do: module.key
@@ -208,9 +246,79 @@ defmodule Masthead.CLI.ModuleTools do
          do: {:ok, shop_view(site)}
   end
 
-  defp update_shop(site, input) do
-    with {:error, errors} <- Shop.update_settings(site, input),
-         do: {:error, Enum.map_join(errors, "; ", fn {key, message} -> "#{key}: #{message}" end)}
+  def run("get_bookings", site, _input) do
+    with :ok <- check_on(site, "bookings"), do: {:ok, bookings_view(site)}
+  end
+
+  def run("update_bookings", site, input) do
+    with :ok <- check_on(site, "bookings"),
+         {:ok, _row} <- update_bookings(site, input),
+         do: {:ok, bookings_view(site)}
+  end
+
+  def run("create_service", site, input) do
+    with :ok <- check_on(site, "bookings"),
+         {:ok, input} <- put_options(site, input, "service_options", %{}),
+         {:ok, service} <- Bookings.create_service(site, input),
+         do: {:ok, service_view(service)}
+  end
+
+  def run("update_service", site, %{"service" => id} = input) do
+    with :ok <- check_on(site, "bookings"),
+         {:ok, service} <- find_service(site, id),
+         {:ok, input} <- put_options(site, input, "service_options", service.service_options),
+         {:ok, service} <- Bookings.update_service(service, input),
+         do: {:ok, service_view(service)}
+  end
+
+  def run("delete_service", site, %{"service" => id}) do
+    with :ok <- check_on(site, "bookings"),
+         {:ok, service} <- find_service(site, id),
+         {:ok, _service} <- Bookings.delete_service(service),
+         do: {:ok, %{deleted: service.id}}
+  end
+
+  defp update_shop(site, input), do: site |> Shop.update_settings(input) |> as_text()
+
+  defp update_bookings(site, input),
+    do: site |> Bookings.update_settings(with_all_days(site, input)) |> as_text()
+
+  defp with_all_days(site, %{"hours" => %{} = hours} = input),
+    do: %{input | "hours" => Map.merge(Bookings.settings(site)["hours"], hours)}
+
+  defp with_all_days(_site, input), do: input
+
+  defp as_text({:error, errors}),
+    do: {:error, Enum.map_join(errors, "; ", fn {key, message} -> "#{key}: #{message}" end)}
+
+  defp as_text(ok), do: ok
+
+  defp find_service(site, id) do
+    services = Bookings.list_services(site.id)
+
+    case Enum.find(services, &(&1.id == id)) do
+      nil ->
+        {:error,
+         "service: there is no #{id}. There are: #{Enum.map_join(services, ", ", & &1.id)}"}
+
+      service ->
+        {:ok, service}
+    end
+  end
+
+  defp service_view(service) do
+    service
+    |> Map.take([:id, :name, :minutes, :description, :service_options])
+    |> Map.put(:path, "/book/#{service.id}")
+  end
+
+  defp bookings_view(site) do
+    Map.merge(Bookings.settings(site), %{
+      "services" => site.id |> Bookings.list_services() |> Enum.map(&service_view/1),
+      "path" => "/book",
+      "open" => Bookings.open?(site),
+      "missing" => Bookings.missing(site)
+    })
   end
 
   # Without the account: an agent has no use for it.

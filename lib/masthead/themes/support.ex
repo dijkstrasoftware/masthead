@@ -25,7 +25,13 @@ defmodule Masthead.Themes.Support do
       types: ~w(product products),
       options: "product_options"
     },
-    %{key: "ecommerce", templates: ~w(cart order), types: [], options: nil}
+    %{key: "ecommerce", templates: ~w(cart order), types: [], options: nil},
+    %{
+      key: "bookings",
+      templates: ~w(services times booking_form booking),
+      types: ~w(service),
+      options: "service_options"
+    }
   ]
 
   @keys Enum.map(@modules, & &1.key)

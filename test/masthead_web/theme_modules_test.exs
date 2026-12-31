@@ -8,7 +8,18 @@ defmodule MastheadWeb.ThemeModulesTest do
 
   import Phoenix.LiveViewTest
 
-  alias Masthead.{Accounts, Billing, Content, Forms, Licenses, Modules, Orders, Products}
+  alias Masthead.{
+    Accounts,
+    Billing,
+    Bookings,
+    Content,
+    Forms,
+    Licenses,
+    Modules,
+    Orders,
+    Products
+  }
+
   alias Masthead.{Repo, Shop, Sites, Themes}
   alias Masthead.CLI.Tools
   alias Masthead.Shop.Order
@@ -57,12 +68,22 @@ defmodule MastheadWeb.ThemeModulesTest do
     {% update_cart cart %}{% for line in cart.lines %}<input name="{{ line.quantity_name }}" value="{{ line.quantity }}">{% endfor %}{% endupdate_cart %}
     {% checkout cart %}{% for delivery in cart.deliveries %}<input type="radio" name="delivery" value="{{ delivery.value }}">{% endfor %}{% endcheckout %}
     """,
+    "templates/services.liquid" =>
+      "{% for service in services %}<dt>{{ service.name }} {{ service.options.fee }}</dt>{% endfor %}",
+    "templates/times.liquid" =>
+      "{% for day in days %}{% for slot in day.times %}<var>{{ day.weekday }} {{ slot.url }}</var>{% endfor %}{% endfor %}",
+    "templates/booking_form.liquid" => """
+    {% book booking %}<em>{{ booking.error }}</em>
+    {% for field in booking.fields %}<input name="{{ field.name }}" title="{{ field.label }}" value="{{ field.value }}">{% endfor %}{% endbook %}
+    """,
+    "templates/booking.liquid" =>
+      "<dl>{{ booking.status }} {{ booking.at.time }}</dl>{% cancel_booking booking %}<button>x</button>{% endcancel_booking %}",
     "templates/order.liquid" => "<dl>{{ order.status }} {{ order.total }}</dl>"
   }
 
   setup %{conn: conn} do
     Themes.Seed.run()
-    System.put_env("FEATURES", "modules,ecommerce")
+    System.put_env("FEATURES", "modules,ecommerce,bookings")
     on_exit(fn -> System.delete_env("FEATURES") end)
 
     n = System.unique_integer([:positive])
@@ -96,7 +117,7 @@ defmodule MastheadWeb.ThemeModulesTest do
         "slug" => "own#{n}",
         "version" => "1.0.0",
         "render_version" => "v2",
-        "modules" => ["forms", "products", "ecommerce"],
+        "modules" => ["forms", "products", "ecommerce", "bookings"],
         "tokens" => [
           %{"key" => "pick", "label" => "Pick", "type" => "product"},
           %{
@@ -104,13 +125,20 @@ defmodule MastheadWeb.ThemeModulesTest do
             "label" => "Texts",
             "type" => "object",
             "fields" => [text.("required", "VERPLICHT")]
+          },
+          %{
+            "key" => "booking_texts",
+            "label" => "Texts",
+            "type" => "object",
+            "fields" => [text.("weekdays", "ma, di, wo, do, vr, za, zo"), text.("name", "Naam")]
           }
         ],
         "page_options" => [
           %{"key" => "blocks", "label" => "Blocks", "type" => "list", "fields" => fields}
         ],
         "form_options" => [text.("note", "note!")],
-        "product_options" => [text.("color", "no color")]
+        "product_options" => [text.("color", "no color")],
+        "service_options" => [text.("fee", "free")]
       },
       extra
     )
@@ -254,6 +282,41 @@ defmodule MastheadWeb.ThemeModulesTest do
     refute html =~ "Ann Secret"
   end
 
+  test "takes a booking", context do
+    site = own_site(context)
+    {:ok, _} = Modules.gift(site, "bookings", 1)
+    hours = Map.new(1..7, &{to_string(&1), "9:00-10:00"})
+    settings = %{"email" => "a@b.test", "hours" => hours, "notice_hours" => 0}
+    {:ok, _} = Bookings.update_settings(site, settings)
+    attrs = %{"name" => "Haircut", "minutes" => 60, "service_options" => %{"fee" => "€35"}}
+    {:ok, service} = Bookings.create_service(site, attrs)
+
+    assert site |> visitor() |> get("/book") |> html_response(200) =~ "<dt>Haircut €35</dt>"
+
+    html = site |> visitor() |> get("/book/#{service.id}") |> html_response(200)
+    [_, day, url] = Regex.run(~r/<var>(\w\w) (.*?)<\/var>.*$/, html)
+    assert day in ~w(ma di wo do vr za zo)
+    html = site |> visitor() |> get(url) |> html_response(200)
+    assert html =~ ~s(<form method="post" action="/book/#{service.id}">)
+    assert html =~ ~s(title="Naam")
+
+    shown = System.system_time(:second) - 60
+    id = {{"booking", service.id}, shown}
+    token = Phoenix.Token.sign(MastheadWeb.Endpoint, "module-form", id)
+    [_, at] = String.split(url, "at=")
+    who = %{"at" => at, "token" => token, "name" => "Ann Secret", "email" => "ann@example.com"}
+
+    page = "/book/#{service.id}"
+    html = site |> visitor() |> post(page, %{who | "name" => ""}) |> html_response(422)
+    assert html =~ "<em>Please check the marked fields.</em>"
+
+    path = site |> visitor() |> post(page, who) |> redirected_to()
+    html = site |> visitor() |> get(path) |> html_response(200)
+    assert html =~ "<dl>booked 09:00</dl>"
+    assert html =~ ~s(<form method="post" action="#{path}/cancel">)
+    refute html =~ "Ann Secret"
+  end
+
   # ---- a theme and a module that don't go together ----
 
   test "a module can't be added, bought or gifted", %{site: site} = context do
@@ -301,7 +364,7 @@ defmodule MastheadWeb.ThemeModulesTest do
 
     without = %{
       "version" => "1.1.0",
-      "modules" => ["products", "ecommerce"],
+      "modules" => ["products", "ecommerce", "bookings"],
       "page_options" => [],
       "form_options" => []
     }
@@ -328,14 +391,20 @@ defmodule MastheadWeb.ThemeModulesTest do
     {:ok, own} = install(user, own_manifest(context.n), @own)
 
     {:ok, view, _html} = live(context.conn, "/marketplace/my-themes?module=ecommerce")
-    assert has_element?(view, "#theme-card-#{own.id}", "Works with Forms, Products and Ecommerce")
+
+    assert has_element?(
+             view,
+             "#theme-card-#{own.id}",
+             "Works with Forms, Products, Ecommerce and Bookings"
+           )
+
     refute has_element?(view, "#theme-card-#{plain.id}")
     view |> element("#module-filter") |> render_change(%{"module" => ""})
     assert has_element?(view, "#theme-card-#{plain.id}")
 
     list = &Tools.call(site, user, "list_themes", Map.put(&1, "from", "mine"))
     assert {:ok, [_, _]} = list.(%{})
-    assert {:ok, [%{slug: slug, modules: [_, _, _]}]} = list.(%{"module" => "forms"})
+    assert {:ok, [%{slug: slug, modules: [_, _, _, _]}]} = list.(%{"module" => "forms"})
     assert slug == own.slug
   end
 

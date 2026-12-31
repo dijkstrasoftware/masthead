@@ -58,7 +58,7 @@ main { padding-top: 2rem; padding-bottom: 4rem; }
 .tag-filter-item { padding: 0.15rem 0.7rem; border: 1px solid var(--accent); border-radius: 9999px; font-size: 0.8rem; color: var(--accent); text-decoration: none; line-height: 1.5; }
 .tag-filter-item-active { background: var(--accent); color: #fff; }
 
-/* Forms, products and the shop */
+/* Forms, products, the shop and bookings */
 .price { font-weight: 600; }
 .muted { color: var(--muted); font-size: 0.92rem; }
 .button { display: inline-block; padding: 0.65rem 1.25rem; border: 0; border-radius: 6px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; line-height: 1.3; text-decoration: none; cursor: pointer; }
@@ -93,6 +93,10 @@ main { padding-top: 2rem; padding-bottom: 4rem; }
 .line-what img { width: 3.5rem; height: 3.5rem; flex: none; object-fit: cover; border-radius: 6px; }
 .line-change { display: flex; gap: 0.9rem; align-items: center; }
 .line-total { font-weight: 700; }
+.day { margin: 1.75rem 0 0.6rem; font-size: 1.05rem; }
+.slots { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0; }
+.slot { padding: 0.45rem 0.9rem; border: 1px solid #8b8b8b; border-radius: 6px; background: #fff; color: inherit; text-decoration: none; font-variant-numeric: tabular-nums; }
+.slot:hover { border-color: var(--accent); }
 .choices { display: grid; gap: 0.6rem; margin: 1.5rem 0; padding: 0; border: 0; }
 .choices legend { margin-bottom: 0.5rem; padding: 0; font-weight: 600; }
 .choices label { display: flex; gap: 0.6rem; align-items: baseline; }

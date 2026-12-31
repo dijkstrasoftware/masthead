@@ -1,16 +1,18 @@
 defmodule Masthead.Themes.ModulePresenter do
   @moduledoc """
-  What modules look like to a v2 theme: forms, products, the cart and orders as plain maps.
+  What modules look like to a v2 theme: forms, products, the cart, orders and appointments
+  as plain maps.
   Like `Masthead.Themes.Presenter`, this is the only way they reach a template.
 
-  Two things are kept out of templates: what a customer told the shop, and what is only the
+  Two things are kept out of templates: what a customer told the site, and what is only the
   owner's business, such as how many people wrote. What a visitor just typed does come
   along, escaped (see `Masthead.Themes.Filters.V2`).
 
   `wrappers` in these maps is for `Masthead.Themes.ModuleTag`: what can be sent, where to,
   and with which hidden inputs. Its key is an atom, so templates can't reach it.
   """
-  alias Masthead.{Content, Forms, Modules, Products, Shop}
+  alias Masthead.{Bookings, Content, Forms, Modules, Products, Shop}
+  alias Masthead.Bookings.Service
   alias Masthead.Forms.Field
   alias Masthead.Products.Product
   alias Masthead.Shop.Cart
@@ -33,7 +35,19 @@ defmodule Masthead.Themes.ModulePresenter do
     %{
       "forms" => if(shown?(context, "forms"), do: %{}),
       "products" => if(shown?(context, "products"), do: products_module(context)),
-      "ecommerce" => if(shown?(context, "ecommerce"), do: %{"open" => open?(context)})
+      "ecommerce" => if(shown?(context, "ecommerce"), do: %{"open" => open?(context)}),
+      "bookings" => if(shown?(context, "bookings"), do: bookings_module(context))
+    }
+  end
+
+  defp bookings_module(context) do
+    open? = bookable?(context)
+
+    %{
+      "url" => "/book",
+      "open" => open?,
+      "own_page" => own_page?(context, "book"),
+      "services" => if(open?, do: Enum.map(services(context), &service(&1, context)), else: [])
     }
   end
 
@@ -62,6 +76,11 @@ defmodule Masthead.Themes.ModulePresenter do
   defp open?(%{site: site} = context),
     do: shown?(context, "ecommerce") and RenderCache.fetch(:shop_open, fn -> Shop.open?(site) end)
 
+  defp bookable?(%{site: site} = context) do
+    shown?(context, "bookings") and
+      RenderCache.fetch(:bookings_open, fn -> Bookings.open?(site) end)
+  end
+
   # ---- what an owner picked in a field ----
 
   @doc "What the stored value of a field of `type` stands for, or nil."
@@ -82,6 +101,12 @@ defmodule Masthead.Themes.ModulePresenter do
   def chosen("products", value, context) do
     if shown?(context, "products"),
       do: context |> all_products() |> in_category(value) |> Enum.map(&product(&1, context))
+  end
+
+  def chosen("service", value, context) do
+    id = FieldResolver.id(value)
+    service = if bookable?(context), do: context |> services() |> Enum.find(&(&1.id == id))
+    if service, do: service(service, context)
   end
 
   defp find_form(_site, nil), do: nil
@@ -219,7 +244,8 @@ defmodule Masthead.Themes.ModulePresenter do
   @doc """
   The page a module's template is shown on, and the variables that template gets, for one of
   `{:form, form, sent}`, `{:products, category}`, `{:product, product}`,
-  `{:cart, lines, problem}` and `{:order, order, processing?}`.
+  `{:cart, lines, problem}`, `{:order, order, processing?}`, `:services`,
+  `{:times, service, times}`, `{:booking_form, service, at, sent}` and `{:booking, booking}`.
   """
   def page({:form, form, sent}, context) do
     shown = form(form, context, sent)
@@ -254,6 +280,39 @@ defmodule Masthead.Themes.ModulePresenter do
     title = Messages.text(context.tokens, {"order_title", %{count: order.number}})
     shown = order(order, processing?, context)
     {"order", title, shown["url"], %{"order" => shown}}
+  end
+
+  def page(:services, context) do
+    {"services", booking_text(context, "services_title"), "/book",
+     %{"services" => Enum.map(services(context), &service(&1, context))}}
+  end
+
+  # `times` has the free ones by day, where the visitor can look further, and a `problem`.
+  def page({:times, service, times}, context) do
+    shown = service(service, context)
+    look = &if(&1, do: "#{shown["url"]}?from=#{&1}")
+
+    {"times", service.name, shown["url"],
+     %{
+       "service" => shown,
+       "days" => Enum.map(times.days, &day(&1, shown["url"], context)),
+       "earlier" => look.(times.earlier),
+       "later" => look.(times.later),
+       "timezone" => Bookings.settings(context.site)["timezone"],
+       "error" => booking_text(context, times[:problem])
+     }}
+  end
+
+  def page({:booking_form, service, at, sent}, context) do
+    shown = service(service, context)
+
+    {"booking_form", service.name, shown["url"],
+     %{"booking" => new_booking(shown, at, sent, context)}}
+  end
+
+  def page({:booking, booking}, context) do
+    shown = booking(booking, context)
+    {"booking", booking_text(context, "booking_title"), shown["url"], %{"booking" => shown}}
   end
 
   defp category(name, current),
@@ -346,4 +405,102 @@ defmodule Masthead.Themes.ModulePresenter do
       "price" => amount.(item["quantity"] * item["price_cents"])
     }
   end
+
+  # ---- bookings ----
+
+  defp services(%{site: site}),
+    do: RenderCache.fetch(:services, fn -> Bookings.list_services(site.id) end)
+
+  @doc "Something that can be booked."
+  def service(%Service{} = service, context) do
+    %{
+      "id" => service.id,
+      "name" => service.name,
+      "description" => service.description,
+      "minutes" => service.minutes,
+      "url" => "/book/#{service.id}",
+      "options" => options(service.service_options, context.manifest.service_options, context)
+    }
+  end
+
+  defp day({date, times}, url, context) do
+    date
+    |> date(context)
+    |> Map.put("times", for(time <- times, do: %{"time" => clock(time), "url" => at(url, time)}))
+  end
+
+  defp at(url, time), do: "#{url}?at=#{NaiveDateTime.to_iso8601(time)}"
+  defp clock(time), do: Calendar.strftime(time, "%H:%M")
+
+  # In parts, because every language puts them in another order.
+  defp date(date, context) do
+    %{
+      "date" => Date.to_iso8601(date),
+      "weekday" => name_in(context, "weekdays", Date.day_of_week(date)),
+      "day" => date.day,
+      "month" => name_in(context, "months", date.month),
+      "year" => date.year
+    }
+  end
+
+  defp moment(at, context),
+    do: at |> NaiveDateTime.to_date() |> date(context) |> Map.put("time", clock(at))
+
+  defp name_in(context, list, number) do
+    names = context |> booking_text(list) |> String.split(",")
+    names |> Enum.at(number - 1, "") |> String.trim()
+  end
+
+  # `sent` is as with `form/3`.
+  defp new_booking(service, at, sent, context) do
+    hidden = %{
+      "at" => NaiveDateTime.to_iso8601(at),
+      "token" => Forms.token(%{id: {"booking", service["id"]}})
+    }
+
+    %{
+      "service" => service,
+      "at" => moment(at, context),
+      "change_url" => "#{service["url"]}?from=#{NaiveDateTime.to_date(at)}",
+      "fields" => Enum.map(Bookings.fields(), &booking_field(&1, sent, context)),
+      "error" => booking_text(context, sent[:problem]),
+      wrappers: %{"book" => %{action: service["url"], hidden: hidden, trap: true}}
+    }
+  end
+
+  defp booking_field(%{name: name} = field, sent, context) do
+    %{
+      "id" => "booking-" <> name,
+      "name" => name,
+      "label" => booking_text(context, field.label),
+      "type" => field.type,
+      "required" => field.required,
+      "value" => typed(sent[:values][name] || ""),
+      "error" => booking_text(context, sent[:errors][name])
+    }
+  end
+
+  # Whoever has the address of this page sees it, so it doesn't say who the customer is.
+  defp booking(booking, context) do
+    url = "/bookings/" <> booking.token
+    upcoming? = Bookings.upcoming?(booking)
+    cancel = %{"cancel_booking" => %{action: url <> "/cancel", hidden: %{}}}
+
+    %{
+      "service_name" => booking.service_name,
+      "at" => moment(booking.local_start, context),
+      "minutes" => DateTime.diff(booking.ends_at, booking.starts_at, :minute),
+      "status" => booking_status(booking, upcoming?),
+      "url" => url,
+      "calendar_url" => if(upcoming?, do: url <> "/calendar"),
+      "email" => Bookings.settings(context.site)["email"],
+      wrappers: if(upcoming?, do: cancel, else: %{})
+    }
+  end
+
+  defp booking_status(%{status: "canceled"}, _upcoming?), do: "canceled"
+  defp booking_status(_booking, true), do: "booked"
+  defp booking_status(_booking, false), do: "over"
+
+  defp booking_text(context, message), do: Messages.text(context.tokens, message, "booking_texts")
 end

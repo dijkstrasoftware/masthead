@@ -167,18 +167,22 @@ defmodule Masthead.CLI.Instructions do
     connect the Stripe account, and handles orders and refunds. Ask for what you don't know:
     shipping costs, countries, where to pick up. Without this module there is no online
     payment.
+  - **bookings**, where `list_modules` has it: visitors book a time at `/book`.
+    `create_service` makes what can be booked, `update_bookings` sets the hours, time zone
+    and contact address, and `get_bookings` says what is missing. Ask for the services, how
+    long they take and the hours. A person handles the appointments.
 
   **The theme shows them.** A module can only be on when the site's theme supports it, and a
   site can't change to a theme that lacks one it uses: `list_themes` with `module` finds
   those that do, and Default supports all. Where a form or products appear is a field of the
-  theme: `get_theme` lists fields of the types `form`, `product` and `products` among the
+  theme: `get_theme` lists fields of the types `form`, `product`, `products` and `service` among the
   tokens, page options and post options. Set them like any other, with a form's or
-  product's slug or id; `products` takes `all` or `category:<name>`. The theme's texts, such
+  product's slug or id, or a service's name or id; `products` takes `all` or `category:<name>`. The theme's texts, such
   as the name of a button, are tokens too.
 
   ### Modules in a theme of your own
 
-  `"modules": ["forms", "products", "ecommerce"]` in `manifest.json`, with
+  `"modules": ["forms", "products", "ecommerce", "bookings"]` in `manifest.json`, with
   `"render_version": "v2"`, says what the theme supports; `ecommerce` needs `products`. For
   each there have to be templates, next to the others:
 
@@ -189,14 +193,18 @@ defmodule Masthead.CLI.Instructions do
   | products | `product` | `/products/<slug>` | `product` |
   | ecommerce | `cart` | `/cart` | `cart` |
   | ecommerce | `order` | `/orders/<token>` | `order` |
+  | bookings | `services` | `/book` | `services` |
+  | bookings | `times` | `/book/<service>` | `service`, `days`, `earlier` and `later` (addresses, or nil), `timezone`, `error` |
+  | bookings | `booking_form` | `/book/<service>?at=…` | `booking`: `service`, `at`, `change_url`, `fields`, `error` |
+  | bookings | `booking` | `/bookings/<token>` | `booking`: `service_name`, `at`, `minutes`, `status` (`booked`, `over`, `canceled`), `calendar_url`, `email` |
 
   `page.title` is a suitable heading on all of them. A page of the owner's with the same
   address goes first.
 
   Fields to pick something with: `{"key": "contact", "label": "Contact form", "type": "form"}`,
-  and the types `product` and `products`; they have no `default`, and are nil while nothing
-  is chosen. `form_options` and `product_options` are lists of fields that every form or
-  product of the site gets, read as `form.options.<key>` and `product.options.<key>`. A field
+  and the types `product`, `products` and `service`; they have no `default`, and are nil while nothing
+  is chosen. `form_options`, `product_options` and `service_options` are lists of fields
+  that every form, product or service of the site gets, read as `form.options.<key>` and so on. A field
   with `"module": "products"` is only shown to an owner whose site has that module.
 
   What a visitor sends goes in a tag. It writes the `<form>` with its address and hidden
@@ -218,6 +226,8 @@ defmodule Masthead.CLI.Instructions do
   | `{% add_to_cart p %}` | `product` | an input `quantity` and a button. Nothing is shown unless `product.buyable` |
   | `{% update_cart cart %}` | `cart` | per line an input named `line.quantity_name`, and a button; a button named `remove` with `line.id` as its value takes the line out |
   | `{% checkout cart %}` | `cart` | radio inputs named `delivery`, one per `cart.deliveries`, and a button that says that ordering means paying. Nothing is shown unless `cart.open` |
+  | `{% book booking %}` | `booking` | in the template `booking_form`: an input per field, as in a form, and a button |
+  | `{% cancel_booking booking %}` | `booking` | a button. Nothing is shown unless the appointment is still to come |
 
   | Variable | What it holds |
   | --- | --- |
@@ -228,13 +238,17 @@ defmodule Masthead.CLI.Instructions do
   | `line` | `id`, `product`, `quantity`, `quantity_name`, `max_quantity`, `price`, `error` |
   | `delivery` | `value` (`pickup` or `shipping`), `price` (nil when free), `info`, `countries`, `selected` |
   | `order` | `number`, `url`, `status` (`pending`, `processing`, `paid`, `fulfilled`, `refunded`, `canceled`), `delivery`, `lines` (`name`, `quantity`, `price`), `shipping`, `total`, `pickup_info`, `email` |
-  | `modules` | on every page, nil for one that is off: `modules.forms`, `modules.products` (`url`, `any`, `own_page`), `modules.ecommerce` (`open`) |
+  | `modules` | on every page, nil for one that is off: `modules.forms`, `modules.products` (`url`, `any`, `own_page`), `modules.ecommerce` (`open`), `modules.bookings` (`url`, `open`, `own_page`, `services`) |
+  | `service` | `name`, `url`, `description`, `minutes`, `options` |
+  | `day` | of `days`: `date` (2027-12-31), `weekday`, `day`, `month`, `year` and `times` (`time`, `url`) |
+  | `at` | the same without `times`, and with `time` (09:30) |
 
   What Masthead says itself, such as "Please fill this in.", is English unless the theme has
-  an `object` token named `form_texts`, `product_texts` or `shop_texts` with a field for it:
+  an `object` token named `form_texts`, `product_texts`, `shop_texts` or `booking_texts` with a field for it:
 
   #{Enum.map_join(Messages.groups(), "\n  ", fn {group, texts} -> "- `#{group}`: " <> Enum.map_join(texts, ", ", &"`#{elem(&1, 0)}`") end)}
 
+  `weekdays` and `months` are the names in order, with commas between them.
   `{count}`, `{name}` and `{problem}` in a text are filled in. Give the texts of your own
   templates the same way, so that the owner can change them.
   """

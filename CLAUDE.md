@@ -50,7 +50,7 @@ as a single Phoenix/OTP release.
   tokens also become CSS custom properties (`--accent`).
 - **Modules** (Forms, Products, Ecommerce) are shown by the theme, never with HTML of
   Masthead's: a v2 manifest lists `modules`, has their templates, and places things with the
-  field types `form`, `product` and `products`. `Themes.Support` knows which templates and
+  field types `form`, `product`, `products` and `service`. `Themes.Support` knows which templates and
   types belong to a module and refuses a theme and a module that don't fit;
   `Themes.ModulePresenter` makes the variables, `Themes.ModuleTag` the tags around forms, and
   `MastheadWeb.ModulePage` shows the pages.

@@ -62,9 +62,9 @@ defmodule Masthead.Themes.Manifest do
 
   ## Modules
 
-  `"modules": ["forms", "products", "ecommerce"]` says which modules a `"v2"` theme can
+  `"modules": ["forms", "products"]` says which modules a `"v2"` theme can
   show (`Masthead.Themes.Support`). It has to bring their templates, and can declare
-  `form_options` and `product_options`: fields that every form or product of a site gets,
+  `form_options`, `product_options` and `service_options`: fields that every form, product or service of a site gets,
   like `post_options` does for posts. A field with `"module": "products"` is only offered
   to an owner whose site has that module.
 
@@ -112,7 +112,8 @@ defmodule Masthead.Themes.Manifest do
     post_options: [],
     modules: [],
     form_options: [],
-    product_options: []
+    product_options: [],
+    service_options: []
   ]
 
   # A token *is* a field — same declaration, same types, same validator.
@@ -157,6 +158,7 @@ defmodule Masthead.Themes.Manifest do
           modules: [String.t()],
           form_options: [option_field()],
           product_options: [option_field()],
+          service_options: [option_field()],
           structured_data: boolean()
         }
 
@@ -212,7 +214,8 @@ defmodule Masthead.Themes.Manifest do
           post_options: normalize_fields(Map.get(map, "post_options", [])),
           modules: modules(map),
           form_options: normalize_fields(Map.get(map, "form_options", [])),
-          product_options: normalize_fields(Map.get(map, "product_options", []))
+          product_options: normalize_fields(Map.get(map, "product_options", [])),
+          service_options: normalize_fields(Map.get(map, "service_options", []))
         }
 
         {:ok, manifest}
@@ -687,7 +690,7 @@ defmodule Masthead.Themes.Manifest do
   """
   @spec option_fields(
           map() | nil,
-          :page_options | :post_options | :form_options | :product_options
+          :page_options | :post_options | :form_options | :product_options | :service_options
         ) ::
           list()
   def option_fields(%{} = map, :page_options) do

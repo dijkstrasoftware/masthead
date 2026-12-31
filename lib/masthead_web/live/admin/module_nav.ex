@@ -11,7 +11,8 @@ defmodule MastheadWeb.AdminLive.ModuleNav do
   @pages %{
     "forms" => %{path: :forms, icon: "hero-inbox", label: "Forms"},
     "products" => %{path: :products, icon: "hero-shopping-bag", label: "Products"},
-    "ecommerce" => %{path: :orders, icon: "hero-credit-card", label: "Orders"}
+    "ecommerce" => %{path: :orders, icon: "hero-credit-card", label: "Orders"},
+    "bookings" => %{path: :bookings, icon: "hero-calendar-days", label: "Bookings"}
   }
 
   @impl true
@@ -44,10 +45,8 @@ defmodule MastheadWeb.AdminLive.ModuleNav do
 
   @doc "The part of the admin a module is, as `active` in the shell."
   def area(key) when is_map_key(@pages, key), do: @pages[key].path
-  def area("bookings"), do: :bookings
 
   def icon_name(key) when is_map_key(@pages, key), do: @pages[key].icon
-  def icon_name("bookings"), do: "hero-calendar-days"
 
   defp active?(active, key), do: @pages[key].path == active
   defp label(key), do: @pages[key].label

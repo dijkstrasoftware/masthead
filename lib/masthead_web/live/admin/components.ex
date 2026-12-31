@@ -62,7 +62,7 @@ defmodule MastheadWeb.AdminLive.Components do
   attr :active, :atom,
     default: nil,
     doc:
-      ":overview | :stats | :posts | :pages | :uploads | :theme | :users | :settings | :checklist | :modules | :forms | :products | :orders | :sites | :marketplace | :themes | :account | :admin | :growth"
+      ":overview | :stats | :posts | :pages | :uploads | :theme | :users | :settings | :checklist | :modules | :forms | :products | :orders | :bookings | :sites | :marketplace | :themes | :account | :admin | :growth"
 
   attr :action_count, :integer,
     default: nil,

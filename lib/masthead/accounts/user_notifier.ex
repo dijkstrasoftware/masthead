@@ -378,21 +378,22 @@ defmodule Masthead.Accounts.UserNotifier do
   defp delivery_text(order, _settings),
     do: "It will be sent to: #{Enum.join(address_lines(order), ", ")}"
 
-  defp deliver_for_shop(order, site, settings, subject, texts) do
-    contact = "Questions? Reply to this email or write to #{settings["email"]}."
-    rows = order_rows(order)
+  defp deliver_for_shop(order, site, settings, subject, texts),
+    do: deliver_for_site(order.email, site, settings["email"], subject, texts, order_rows(order))
 
-    text =
-      Enum.join(
-        texts ++ [Enum.map_join(rows, "\n", fn {a, b} -> "#{a}: #{b}" end), contact],
-        "\n\n"
-      )
+  # In the site's name; answers go to `contact`.
+  defp deliver_for_site(to, site, contact, subject, texts, rows, link \\ nil) do
+    contact_text = "Questions? Reply to this email or write to #{contact}."
+    lines = Enum.map_join(rows, "\n", fn {label, value} -> "#{label}: #{value}" end)
+    link_text = for {label, url} <- List.wrap(link), do: "#{label}: #{url}"
+    link_html = for {label, url} <- List.wrap(link), do: button(label, url)
 
-    html = Enum.map(texts, &paragraph/1) ++ [table(rows), muted(contact)]
+    text = Enum.join(texts ++ [lines] ++ link_text ++ [contact_text], "\n\n")
+    html = Enum.map(texts, &paragraph/1) ++ [table(rows)] ++ link_html ++ [muted(contact_text)]
 
-    deliver(order.email, subject, text <> "\n", layout(html, brand: site.name),
+    deliver(to, subject, text <> "\n", layout(html, brand: site.name),
       from_name: site.name,
-      reply_to: settings["email"]
+      reply_to: contact
     )
   end
 
@@ -426,6 +427,69 @@ defmodule Masthead.Accounts.UserNotifier do
   end
 
   defp money(cents, order), do: Products.format_price(cents, order.currency)
+
+  # ---- bookings ----
+
+  @doc """
+  Tells a customer about their appointment: `:booked`, `:reminder`, or `{:canceled, by}`,
+  by the `:customer` or the `:owner`.
+  """
+  def deliver_booking(what, booking, site, settings, url) do
+    {subject, text} = booking_text(what, booking, site)
+
+    link =
+      if match?({:canceled, _by}, what), do: nil, else: {"See or cancel your appointment", url}
+
+    rows = booking_rows(booking, settings["timezone"])
+
+    deliver_for_site(booking.email, site, settings["email"], subject, [text], rows, link)
+  end
+
+  defp booking_text(:booked, booking, site) do
+    {"Your appointment at #{site.name}: #{booking_time(booking)}",
+     "Your appointment at #{site.name} is booked."}
+  end
+
+  defp booking_text(:reminder, booking, site) do
+    {"Reminder: #{site.name}, #{booking_time(booking)}",
+     "This is a reminder of your appointment at #{site.name}. Can't make it? Please cancel, so that someone else can come."}
+  end
+
+  defp booking_text({:canceled, :customer}, _booking, site) do
+    {"Your appointment at #{site.name} is cancelled",
+     "You cancelled your appointment at #{site.name}."}
+  end
+
+  defp booking_text({:canceled, :owner}, _booking, site) do
+    {"#{site.name} cancelled your appointment",
+     "Unfortunately, #{site.name} had to cancel your appointment."}
+  end
+
+  @doc "Tells a member that an appointment was `:booked`, or `:canceled` by the customer."
+  def deliver_booking_news(what, user, site, booking) do
+    subject =
+      if what == :booked, do: "New appointment on #{site.name}", else: "Cancelled on #{site.name}"
+
+    customer = [booking.name, booking.email, booking.phone] |> Enum.reject(&(&1 == ""))
+    note = if booking.note == "", do: [], else: [{"Note", booking.note}]
+    rows = booking_rows(booking, nil) ++ [{"Customer", Enum.join(customer, ", ")} | note]
+    text = Enum.map_join(rows, "\n", fn {label, value} -> "#{label}: #{value}" end)
+
+    deliver(
+      user.email,
+      "#{subject}: #{booking_time(booking)}",
+      "#{subject}.\n\n#{text}\n",
+      layout([paragraph(subject <> "."), table(rows)])
+    )
+  end
+
+  defp booking_rows(booking, zone) do
+    zone = if zone, do: " (#{zone})"
+    [{"What", booking.service_name}, {"When", "#{booking_time(booking)}#{zone}"}]
+  end
+
+  @doc "When an appointment is, by the clock on the site's wall."
+  def booking_time(booking), do: Calendar.strftime(booking.local_start, "%A %-d %B %Y, %H:%M")
 
   @doc "An order's address as lines, the name first."
   def address_lines(%{address: nil}), do: []

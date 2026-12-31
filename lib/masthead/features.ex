@@ -10,6 +10,8 @@ defmodule Masthead.Features do
     (`Masthead.Modules`).
   * `ecommerce` — next to `modules`: lets sites add the Ecommerce module
     (`Masthead.Shop`), which takes payments with Stripe Connect.
+  * `bookings` — next to `modules`: lets sites add the Bookings module
+    (`Masthead.Bookings`), a proof of concept.
   """
 
   def enabled?(feature) when is_binary(feature) do

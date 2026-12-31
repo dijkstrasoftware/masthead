@@ -26,5 +26,19 @@
     </li>
   </ul>
   {%- endif %}
+  {%- if post.post_options.service %}
+  {% assign service = post.post_options.service %}
+  {% assign texts = theme.tokens.booking_texts %}
+  <ul class="lines services">
+    <li>
+      <span>
+        <strong>{{ service.name | escape }}</strong>
+        <span class="muted">{% assign hours = service.minutes | divided_by: 60 %}{% assign rest = service.minutes | modulo: 60 %}{% if hours > 0 %}{{ hours }} {{ texts.hours | escape }}{% if rest > 0 %} {% endif %}{% endif %}{% if rest > 0 %}{{ rest }} {{ texts.minutes | escape }}{% endif %}{% if service.options.note != "" %}, {{ service.options.note | escape }}{% endif %}</span>
+        {% if service.description != "" %}<br />{{ service.description | escape }}{% endif %}
+      </span>
+      <a class="button" href="{{ service.url }}" aria-label="{{ texts.choose_time | escape }}: {{ service.name | escape }}">{{ texts.choose_time | escape }}</a>
+    </li>
+  </ul>
+  {%- endif %}
   <footer><a href="/">&larr; Back to {{ site.name | escape }}</a></footer>
 </article>

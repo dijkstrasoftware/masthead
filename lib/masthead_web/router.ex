@@ -205,6 +205,8 @@ defmodule MastheadWeb.Router do
       live "/:site_slug/orders", AdminLive.OrderIndex, :index
       live "/:site_slug/orders/:id", AdminLive.OrderShow, :show
       live "/:site_slug/shop", AdminLive.ShopSettings, :edit
+      live "/:site_slug/bookings", AdminLive.BookingIndex, :index
+      live "/:site_slug/bookings/settings", AdminLive.BookingSettings, :edit
 
       live "/:site_slug/posts", AdminLive.PostIndex, :index
       live "/:site_slug/posts/new", AdminLive.PostForm, :new

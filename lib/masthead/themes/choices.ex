@@ -3,7 +3,7 @@ defmodule Masthead.Themes.Choices do
   What a site has to pick from, for the fields that take a file or something of a module.
   For callers that send JSON (`Masthead.Themes.OptionValues`); the admin shows a menu.
   """
-  alias Masthead.{Forms, Modules, Products, Uploads}
+  alias Masthead.{Bookings, Forms, Modules, Products, Uploads}
   alias Masthead.Themes.{FieldResolver, Support}
 
   @doc "The value to store for what `value` names on `site`, or `{:error, message}`."
@@ -27,6 +27,14 @@ defmodule Masthead.Themes.Choices do
 
   defp find_in("product", site, value),
     do: site.id |> Products.list_products() |> named(value, "product")
+
+  # A service has no slug.
+  defp find_in("service", site, value) do
+    services =
+      for service <- Bookings.list_services(site.id), do: %{id: service.id, slug: service.name}
+
+    named(services, value, "service")
+  end
 
   defp find_in("products", site, value) do
     categories = site.id |> Products.list_products() |> Products.categories()

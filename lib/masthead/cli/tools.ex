@@ -95,7 +95,7 @@ defmodule Masthead.CLI.Tools do
        }
      }, []},
     {:read, "get_theme",
-     "What a theme can be set up with: the modules it supports, its tokens, page, post, form and product options, and theme pages with theirs. Of the site's own theme, the token values too.",
+     "What a theme can be set up with: the modules it supports, its tokens, page, post, form, product and service options, and theme pages with theirs. Of the site's own theme, the token values too.",
      %{
        theme: %{
          type: ["string", "integer"],
@@ -283,6 +283,7 @@ defmodule Masthead.CLI.Tools do
           post_options: Enum.map(options(theme.manifest, :post_options), &field_view/1),
           form_options: Enum.map(options(theme.manifest, :form_options), &field_view/1),
           product_options: Enum.map(options(theme.manifest, :product_options), &field_view/1),
+          service_options: Enum.map(options(theme.manifest, :service_options), &field_view/1),
           theme_pages: Enum.map(theme_pages(theme.manifest), &theme_page_view(theme.manifest, &1))
         })
 

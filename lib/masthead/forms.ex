@@ -70,11 +70,12 @@ defmodule Masthead.Forms do
   @doc """
   Goes along hidden in a form on the site, and says when it was shown: a form sent within a
   moment wasn't filled in by a person, and one without a token didn't come from the site.
+  Bookings use it too, with an id of their own kind.
   """
-  def token(%Form{id: id}),
+  def token(%{id: id}),
     do: Phoenix.Token.sign(MastheadWeb.Endpoint, @token_salt, {id, now()})
 
-  def valid_token?(%Form{id: id}, token) do
+  def valid_token?(%{id: id}, token) do
     case Phoenix.Token.verify(MastheadWeb.Endpoint, @token_salt, token, max_age: @max_seconds) do
       {:ok, {^id, shown_at}} -> now() - shown_at >= @min_seconds
       _ -> false

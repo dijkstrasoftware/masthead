@@ -6612,3 +6612,18 @@ button.growth-num:hover { color: var(--accent); text-decoration: underline dotte
 .product-photo img { width: 120px; height: 90px; object-fit: cover; border-radius: var(--radius); }
 /* Not `.checkbox`: that is daisyUI's, for the box itself. */
 .form label.check-line { flex-direction: row; align-items: center; gap: 0.55rem; font-weight: 400; }
+
+/* Bookings */
+.agenda-day { margin-bottom: 1.75rem; }
+.agenda-row { align-items: flex-start; }
+.agenda-time { display: block; width: 7rem; white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
+.agenda-row a { position: relative; z-index: 1; }
+.row-sub > .agenda-note { flex-basis: 100%; margin: 0.25rem 0 0; white-space: pre-line; color: var(--fg-soft); }
+.service-form { display: grid; gap: 1rem; }
+.service-list > .rows { margin-bottom: 1rem; }
+.form .hours-row { display: grid; grid-template-columns: 7rem minmax(0, 1fr); align-items: center; gap: 0.75rem; }
+@media (max-width: 640px) {
+  .agenda-row { flex-wrap: wrap; }
+  .agenda-row .row-media { flex: 1 0 60%; }
+  .agenda-row .row-text { order: 3; flex-basis: 100%; }
+}

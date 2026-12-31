@@ -1,7 +1,7 @@
 defmodule MastheadWeb.AdminLive.ThemeOptions do
   @moduledoc """
-  The fields a theme gives each form or product (`form_options`, `product_options`), as a
-  section of the page where that form or product is edited.
+  The fields a theme gives each form, product or service (such as `form_options`), as a
+  section of the page where that is edited.
 
   `init/3` sets it up and takes care of the events of `SettingsFields`. The page puts
   `<.theme_options>` in its form, calls `merge/2` with what was typed, and stores
@@ -17,14 +17,26 @@ defmodule MastheadWeb.AdminLive.ThemeOptions do
 
   @picker "theme-options-file-picker"
 
-  @doc "`kind` is the theme's field list, and `stored` the values this record has."
-  def init(socket, kind, stored) do
+  @doc """
+  `kind` is the theme's field list, and `stored` the values this record has. Can be done
+  again on the same page, for another record.
+  """
+  def init(socket, kind, stored), do: socket |> attach() |> load(kind, stored)
+
+  defp attach(%{assigns: %{theme_options: _options}} = socket), do: socket
+
+  defp attach(socket) do
+    socket
+    |> attach_hook(:theme_options, :handle_event, &on_event/3)
+    |> attach_hook(:theme_options_file, :handle_info, &on_info/2)
+  end
+
+  defp load(socket, kind, stored) do
     site = socket.assigns.site
     fields = site |> Themes.manifest_for_site() |> Manifest.option_fields(kind)
     fields = SettingsFields.fields_for(fields, site)
 
-    socket
-    |> assign(
+    assign(socket,
       theme_options: %{
         fields: fields,
         values: SettingsFields.hydrate(stored || %{}, fields),
@@ -32,8 +44,6 @@ defmodule MastheadWeb.AdminLive.ThemeOptions do
         uploads: Uploads.list_uploads(site.id)
       }
     )
-    |> attach_hook(:theme_options, :handle_event, &on_event/3)
-    |> attach_hook(:theme_options_file, :handle_info, &on_info/2)
   end
 
   @doc "Folds submitted params into the values."

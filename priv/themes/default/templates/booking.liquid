@@ -1,0 +1,16 @@
+{% assign texts = theme.tokens.booking_texts %}
+<h1>{{ page.title | escape }}</h1>
+<p class="notice" role="status">
+  {% case booking.status %}
+    {% when "booked" %}{{ texts.status_booked | escape }}
+    {% when "canceled" %}{{ texts.status_canceled | escape }}
+    {% when "over" %}{{ texts.status_over | escape }}
+  {% endcase %}
+</p>
+<p><strong>{{ booking.service_name | escape }}</strong> <br />{{ booking.at.weekday | escape }} {{ booking.at.day }} {{ booking.at.month | escape }} {{ booking.at.year }}, {{ booking.at.time }}</p>
+{% cancel_booking booking, class: "buy" %}
+  <a class="button" href="{{ booking.calendar_url }}">{{ texts.calendar | escape }}</a>
+  <button class="link-button">{{ texts.cancel | escape }}</button>
+{% endcancel_booking %}
+{% if booking.email != "" %}<p>{{ texts.questions | escape }} <a href="mailto:{{ booking.email | escape }}">{{ booking.email | escape }}</a>.</p>{% endif %}
+{% if modules.bookings.open %}<p><a href="{{ modules.bookings.url }}">{{ texts.another | escape }}</a></p>{% endif %}

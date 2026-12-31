@@ -1,9 +1,9 @@
 {
   "name": "Default",
   "slug": "default",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "render_version": "v2",
-  "modules": ["forms", "products", "ecommerce"],
+  "modules": ["forms", "products", "ecommerce", "bookings"],
   "author": "Masthead",
   "description": "Minimal, readable, opinionated about typography.",
   "tokens": [
@@ -50,6 +50,14 @@
       "category": "Products",
       "module": "products",
       "description": "Products that can't be bought online get a button to this form."
+    },
+    {
+      "key": "show_bookings",
+      "label": "Show booking in the menu",
+      "type": "boolean",
+      "default": true,
+      "category": "Bookings",
+      "module": "bookings"
     },
     {
       "key": "form_texts",
@@ -396,6 +404,207 @@
           "default": "Questions? Write to"
         }
       ]
+    },
+    {
+      "key": "booking_texts",
+      "label": "Bookings",
+      "type": "object",
+      "category": "Texts",
+      "module": "bookings",
+      "fields": [
+        {
+          "key": "services_title",
+          "label": "Title of what can be booked",
+          "type": "string",
+          "default": "Book an appointment"
+        },
+        {
+          "key": "nothing",
+          "label": "Nothing to book",
+          "type": "string",
+          "default": "Nothing can be booked at the moment."
+        },
+        {
+          "key": "choose_time",
+          "label": "Button of a service",
+          "type": "string",
+          "default": "Choose a time"
+        },
+        {
+          "key": "hours",
+          "label": "Hours, in how long it takes",
+          "type": "string",
+          "default": "h"
+        },
+        {
+          "key": "minutes",
+          "label": "Minutes, in how long it takes",
+          "type": "string",
+          "default": "min"
+        },
+        {
+          "key": "no_times",
+          "label": "No time free",
+          "type": "string",
+          "default": "There is no time free in these two weeks."
+        },
+        {
+          "key": "earlier",
+          "label": "Earlier times",
+          "type": "string",
+          "default": "Earlier"
+        },
+        {
+          "key": "later",
+          "label": "Later times",
+          "type": "string",
+          "default": "Later"
+        },
+        {
+          "key": "timezone",
+          "label": "Before the time zone",
+          "type": "string",
+          "default": "Times are in"
+        },
+        {
+          "key": "weekdays",
+          "label": "Days of the week",
+          "type": "string",
+          "default": "Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday"
+        },
+        {
+          "key": "months",
+          "label": "Months",
+          "type": "string",
+          "default": "January, February, March, April, May, June, July, August, September, October, November, December"
+        },
+        {
+          "key": "change",
+          "label": "Link to choose another time",
+          "type": "string",
+          "default": "Choose another time"
+        },
+        {
+          "key": "name",
+          "label": "Name",
+          "type": "string",
+          "default": "Name"
+        },
+        {
+          "key": "email_label",
+          "label": "Email",
+          "type": "string",
+          "default": "Email"
+        },
+        {
+          "key": "phone",
+          "label": "Phone",
+          "type": "string",
+          "default": "Phone"
+        },
+        {
+          "key": "note",
+          "label": "Question for a note",
+          "type": "string",
+          "default": "Anything we should know?"
+        },
+        {
+          "key": "book",
+          "label": "Book button",
+          "type": "string",
+          "default": "Book this time"
+        },
+        {
+          "key": "taken",
+          "label": "Time just taken",
+          "type": "string",
+          "default": "Sorry, that time isn't free any more. Please choose another."
+        },
+        {
+          "key": "check_details",
+          "label": "Not accepted",
+          "type": "string",
+          "default": "Please check your details and book again."
+        },
+        {
+          "key": "check_fields",
+          "label": "Something is wrong",
+          "type": "string",
+          "default": "Please check the marked fields."
+        },
+        {
+          "key": "too_many_bookings",
+          "label": "Too many appointments",
+          "type": "string",
+          "default": "You have made several appointments today. Please get in touch instead."
+        },
+        {
+          "key": "required",
+          "label": "Question left empty",
+          "type": "string",
+          "default": "Please fill this in."
+        },
+        {
+          "key": "email",
+          "label": "Wrong email address",
+          "type": "string",
+          "default": "This doesn't look like an email address."
+        },
+        {
+          "key": "too_long",
+          "label": "Answer too long",
+          "type": "string",
+          "default": "This is too long."
+        },
+        {
+          "key": "booking_title",
+          "label": "Title of an appointment",
+          "type": "string",
+          "default": "Your appointment"
+        },
+        {
+          "key": "status_booked",
+          "label": "Appointment booked",
+          "type": "string",
+          "default": "Your appointment is booked. We have sent you an email about it."
+        },
+        {
+          "key": "status_canceled",
+          "label": "Appointment cancelled",
+          "type": "string",
+          "default": "This appointment is cancelled."
+        },
+        {
+          "key": "status_over",
+          "label": "Appointment over",
+          "type": "string",
+          "default": "This appointment is over."
+        },
+        {
+          "key": "calendar",
+          "label": "Calendar button",
+          "type": "string",
+          "default": "Add to my calendar"
+        },
+        {
+          "key": "cancel",
+          "label": "Cancel button",
+          "type": "string",
+          "default": "Cancel this appointment"
+        },
+        {
+          "key": "questions",
+          "label": "Before the email address",
+          "type": "string",
+          "default": "Questions? Write to"
+        },
+        {
+          "key": "another",
+          "label": "Link to book again",
+          "type": "string",
+          "default": "Book another appointment"
+        }
+      ]
     }
   ],
   "page_options": [
@@ -425,6 +634,14 @@
       "label": "Products",
       "type": "products",
       "description": "Shown under the text."
+    },
+    {
+      "key": "services",
+      "label": "What can be booked",
+      "type": "boolean",
+      "default": false,
+      "module": "bookings",
+      "description": "Shown under the text."
     }
   ],
   "post_options": [
@@ -447,6 +664,12 @@
       "label": "Product",
       "type": "product",
       "description": "Shown under the post."
+    },
+    {
+      "key": "service",
+      "label": "Something to book",
+      "type": "service",
+      "description": "Shown under the post."
     }
   ],
   "product_options": [
@@ -456,6 +679,15 @@
       "type": "string",
       "default": "",
       "description": "A word or two on the photo, such as \"New\"."
+    }
+  ],
+  "service_options": [
+    {
+      "key": "note",
+      "label": "Note",
+      "type": "string",
+      "default": "",
+      "description": "Beside how long it takes, such as \"from €35\"."
     }
   ]
 }

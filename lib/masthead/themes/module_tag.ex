@@ -23,7 +23,9 @@ defmodule Masthead.Themes.ModuleTag do
     "form" => "form",
     "add_to_cart" => "product",
     "update_cart" => "cart",
-    "checkout" => "cart"
+    "checkout" => "cart",
+    "book" => "booking",
+    "cancel_booking" => "booking"
   }
   # `about` is what a message is about, such as a product.
   @attributes %{"form" => ~w(class id about)}
