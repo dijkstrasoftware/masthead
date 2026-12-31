@@ -31,6 +31,11 @@ defmodule MastheadWeb.AdminLive.ModuleNav do
   def page_path(site, key) when is_map_key(@pages, key), do: "/#{site.slug}/#{key}"
   def page_path(_site, _key), do: nil
 
+  @doc "The part of the admin a module is, as `active` in the shell."
+  def area(key) when is_map_key(@pages, key), do: elem(@pages[key], 0)
+  def area("ecommerce"), do: :orders
+  def area("bookings"), do: :bookings
+
   def icon_name(key) when is_map_key(@pages, key), do: elem(@pages[key], 1)
   def icon_name("ecommerce"), do: "hero-credit-card"
   def icon_name("bookings"), do: "hero-calendar-days"

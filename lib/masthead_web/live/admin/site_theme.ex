@@ -3,6 +3,7 @@ defmodule MastheadWeb.AdminLive.SiteTheme do
   on_mount {MastheadWeb.AdminLive.Hooks, :load_site}
 
   import MastheadWeb.AdminLive.Components
+  import MastheadWeb.AdminLive.ThemePreview
   import MastheadWeb.AdminLive.SettingsFields, only: [settings_fields: 1]
 
   alias Masthead.{Actions, Sites, Themes, Uploads}
@@ -237,11 +238,17 @@ defmodule MastheadWeb.AdminLive.SiteTheme do
 
   defp token_fields(_theme), do: []
 
+  # The picked theme shows the colors as they are being chosen.
+  defp shown_tokens(%{id: id}, %{id: id}, tokens), do: tokens
+  defp shown_tokens(_theme, _selected, _tokens), do: %{}
+
   @impl true
   def render(assigns) do
     ~H"""
     <.shell
       title="Theme"
+      lede="How your public site looks."
+      width={:narrow}
       site={@site}
       current_user={@current_user}
       flash={@flash}
@@ -259,10 +266,10 @@ defmodule MastheadWeb.AdminLive.SiteTheme do
         >
           <.error_list changeset={@changeset} show={@show_errors} />
 
-          <div class="settings-section">
+          <div class="settings-section settings-section-wide">
             <header class="settings-section-head">
-              <h2>Theme</h2>
-              <p>The rendering style applied to your public site.</p>
+              <h2>Pick a theme</h2>
+              <p>It decides how your whole site looks. You keep your pages and posts.</p>
             </header>
 
             <div class="settings-fields">
@@ -278,13 +285,19 @@ defmodule MastheadWeb.AdminLive.SiteTheme do
                     value={t.id}
                     checked={@selected_theme && t.id == @selected_theme.id}
                   />
-                  <span class="theme-picker-card-name">{t.name}</span>
+                  <.theme_preview theme={t} tokens={shown_tokens(t, @selected_theme, @tokens)} />
+                  <span class="theme-picker-card-text">
+                    <span class="theme-picker-card-name">{t.name}</span>
+                    <span :if={t.id == @site.theme_id} class="chip chip-accent">In use</span>
+                  </span>
                 </label>
                 <.link
                   class="theme-picker-card theme-picker-card-add"
                   navigate={~p"/marketplace?#{[for: @site.slug]}"}
                 >
                   <span class="theme-picker-card-icon" aria-hidden="true">+</span>
+                  <strong>More themes</strong>
+                  <span class="theme-modules">Browse the marketplace</span>
                 </.link>
               </fieldset>
             </div>
@@ -324,7 +337,7 @@ defmodule MastheadWeb.AdminLive.SiteTheme do
             </div>
           </div>
 
-          <div class="wizard-footer">
+          <div class="save-bar">
             <.link navigate={~p"/#{@site.slug}"} class="btn">Cancel</.link>
             <button type="submit" class="btn btn-primary" data-shortcut="save">
               Save theme

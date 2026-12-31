@@ -574,7 +574,12 @@ defmodule MastheadWeb.AdminLive.ThemeShow do
   @impl true
   def render(assigns) do
     ~H"""
-    <.marketplace_shell title={@theme.name} current_user={@current_user} flash={@flash}>
+    <.marketplace_shell
+      title={@theme.name}
+      parents={[{"Marketplace", ~p"/marketplace"}]}
+      current_user={@current_user}
+      flash={@flash}
+    >
       <:title_meta>
         <span class="chip chip-accent theme-card-version">v{@theme.version}</span>
         <%!-- Public/private is the author's own bookkeeping — a visitor only
@@ -586,7 +591,9 @@ defmodule MastheadWeb.AdminLive.ThemeShow do
         <button :if={@editable?} type="button" phx-click="open_manage" class="btn btn-primary">
           Manage
         </button>
-        <.link navigate={~p"/marketplace"} class="btn">← Back to marketplace</.link>
+        <.link :if={is_nil(@current_user)} navigate={~p"/marketplace"} class="btn">
+          ← Back to marketplace
+        </.link>
       </:actions>
 
       <div class="theme-detail">

@@ -387,10 +387,24 @@ defmodule MastheadWeb.AdminLive.Marketplace do
 
   # ---- render ----
 
+  defp lede(:mine, _user),
+    do: "Every theme you have. Upload your own and publish it for others to use."
+
+  defp lede(_filter, nil),
+    do: "Themes made by the community. Open one to see it; installing takes an account."
+
+  defp lede(_filter, _user),
+    do: "Themes made by the community. Open one to install it on a site."
+
   @impl true
   def render(assigns) do
     ~H"""
-    <.marketplace_shell title={@page_title} current_user={@current_user} flash={@flash}>
+    <.marketplace_shell
+      title={@page_title}
+      lede={is_nil(@install_site) && lede(@filter, @current_user)}
+      current_user={@current_user}
+      flash={@flash}
+    >
       <:actions>
         <a
           href="https://github.com/JoeriDijkstra/masthead-template"
@@ -427,19 +441,6 @@ defmodule MastheadWeb.AdminLive.Marketplace do
           ← Back to theme settings
         </.link>
       </div>
-
-      <p :if={is_nil(@install_site)} class="page-intro">
-        {cond do
-          @filter == :mine ->
-            "Every theme you have — built-ins and your uploads. Upload your own Liquid packages and publish them to the marketplace for others to use."
-
-          is_nil(@current_user) ->
-            "Themes the Masthead community has published. Open one to see its previews — installing takes an account."
-
-          true ->
-            "Discover themes the community has published. Open the marketplace from a site's theme page to install one onto that site."
-        end}
-      </p>
 
       <div class="admin-toolbar">
         <div class="admin-toolbar-row">

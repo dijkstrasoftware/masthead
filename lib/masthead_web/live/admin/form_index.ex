@@ -34,11 +34,15 @@ defmodule MastheadWeb.AdminLive.FormIndex do
      |> put_flash(:info, "The form #{form.name} and its messages are deleted.")}
   end
 
+  defp messages_label(1), do: "1 message"
+  defp messages_label(count), do: "#{count} messages"
+
   @impl true
   def render(assigns) do
     ~H"""
     <.shell
       title="Forms"
+      lede="What visitors can fill in. Messages arrive here and by email."
       site={@site}
       current_user={@current_user}
       action_count={@action_count}
@@ -61,62 +65,35 @@ defmodule MastheadWeb.AdminLive.FormIndex do
         {@left} of {Forms.free_limit()} free messages left this month. With a site license there is no limit.
       </p>
 
-      <table :if={@forms != []} class="table table-cards">
-        <thead>
-          <tr>
-            <th>Form</th>
-            <th>Put it on a page</th>
-            <th>Messages</th>
-            <th class="actions-cell"></th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            :for={form <- @forms}
-            id={"form-#{form.id}"}
-            class="row-link"
-            phx-click={JS.navigate(~p"/#{@site.slug}/forms/#{form.id}/messages")}
-          >
-            <td>
-              <span class="row-title">{form.name}</span>
-              <div class="muted">/forms/{form.slug}</div>
-            </td>
-            <td data-label="Put it on a page"><code>[form:{form.slug}]</code></td>
-            <td data-label="Messages">
-              {form.message_count}
-              <span :if={form.unread_count > 0} class="pill pill-ok">{form.unread_count} new</span>
-            </td>
-            <td class="actions-cell">
-              <div class="row-actions">
-                <button
-                  type="button"
-                  phx-click={JS.navigate(~p"/#{@site.slug}/forms/#{form.id}/messages")}
-                  class="btn btn-sm"
-                >
-                  Messages
-                </button>
-                <button
-                  :if={@on?}
-                  type="button"
-                  phx-click={JS.navigate(~p"/#{@site.slug}/forms/#{form.id}/edit")}
-                  class="btn btn-sm"
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  phx-click="delete"
-                  phx-value-id={form.id}
-                  data-confirm={"Delete the form \"#{form.name}\" and its #{form.message_count} messages?"}
-                  class="btn btn-danger btn-sm"
-                >
-                  Delete
-                </button>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <.rows :if={@forms != []}>
+        <.row
+          :for={form <- @forms}
+          id={"form-#{form.id}"}
+          icon="hero-inbox"
+          title={form.name}
+          navigate={~p"/#{@site.slug}/forms/#{form.id}/messages"}
+        >
+          <span>/forms/{form.slug}</span>
+          <code>[form:{form.slug}]</code>
+          <:meta>
+            <span :if={form.unread_count > 0} class="pill pill-ok">{form.unread_count} new</span>
+            <span>{messages_label(form.message_count)}</span>
+          </:meta>
+          <:menu>
+            <.link navigate={~p"/#{@site.slug}/forms/#{form.id}/messages"}>Messages</.link>
+            <.link :if={@on?} navigate={~p"/#{@site.slug}/forms/#{form.id}/edit"}>Edit form</.link>
+            <button
+              type="button"
+              class="is-danger"
+              phx-click="delete"
+              phx-value-id={form.id}
+              data-confirm={"Delete the form \"#{form.name}\" and its #{form.message_count} messages?"}
+            >
+              Delete
+            </button>
+          </:menu>
+        </.row>
+      </.rows>
 
       <div :if={@forms == []} class="empty-state">
         <h2>No forms yet</h2>

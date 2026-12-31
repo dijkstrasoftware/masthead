@@ -104,6 +104,7 @@ defmodule MastheadWeb.AdminLive.UploadShow do
     ~H"""
     <.shell
       title={@upload.filename}
+      parents={[{"Uploads", ~p"/#{@site.slug}/uploads"}]}
       site={@site}
       current_user={@current_user}
       action_count={@action_count}
@@ -111,10 +112,6 @@ defmodule MastheadWeb.AdminLive.UploadShow do
       flash={@flash}
       active={:uploads}
     >
-      <:actions>
-        <.link navigate={~p"/#{@site.slug}/uploads"} class="btn">&larr; All uploads</.link>
-      </:actions>
-
       <div class="upload-show">
         <div class="upload-preview">
           <span :if={Uploads.image?(@upload)} class="upload-preview-image">

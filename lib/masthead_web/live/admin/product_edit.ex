@@ -92,6 +92,8 @@ defmodule MastheadWeb.AdminLive.ProductEdit do
     ~H"""
     <.shell
       title={@title}
+      width={:narrow}
+      parents={[{"Products", ~p"/#{@site.slug}/products"}]}
       site={@site}
       current_user={@current_user}
       action_count={@action_count}
@@ -255,9 +257,9 @@ defmodule MastheadWeb.AdminLive.ProductEdit do
           </div>
         </section>
 
-        <div class="form-actions">
-          <button type="submit" class="btn btn-primary" data-shortcut="save">Save product</button>
+        <div class="save-bar">
           <.link navigate={~p"/#{@site.slug}/products"} class="btn">Cancel</.link>
+          <button type="submit" class="btn btn-primary" data-shortcut="save">Save product</button>
         </div>
       </.form>
 

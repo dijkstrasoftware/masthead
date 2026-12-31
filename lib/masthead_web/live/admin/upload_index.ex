@@ -170,6 +170,7 @@ defmodule MastheadWeb.AdminLive.UploadIndex do
     ~H"""
     <.shell
       title="Uploads"
+      lede="Images and documents to use in your posts and pages."
       site={@site}
       current_user={@current_user}
       flash={@flash}

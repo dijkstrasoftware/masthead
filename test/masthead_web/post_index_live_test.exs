@@ -44,17 +44,17 @@ defmodule MastheadWeb.PostIndexLiveTest do
     {:ok, lv, _html} = live(conn, ~p"/#{site.slug}/posts")
 
     lv
-    |> element(~s(tr.row-link))
+    |> element("a.row-title")
     |> render_click()
 
     assert_redirect(lv, ~p"/#{site.slug}/posts/#{post.id}/edit")
   end
 
-  test "the Edit button navigates to the edit page", %{conn: conn, site: site, post: post} do
+  test "Edit in the menu navigates to the edit page", %{conn: conn, site: site, post: post} do
     {:ok, lv, _html} = live(conn, ~p"/#{site.slug}/posts")
 
     lv
-    |> element(~s(.row-actions button), "Edit")
+    |> element(".row-menu a", "Edit")
     |> render_click()
 
     assert_redirect(lv, ~p"/#{site.slug}/posts/#{post.id}/edit")
@@ -65,7 +65,7 @@ defmodule MastheadWeb.PostIndexLiveTest do
 
     html =
       lv
-      |> element(~s(.row-actions button), "Delete")
+      |> element(".row-menu button", "Delete")
       |> render_click()
 
     refute html =~ "Hello World"

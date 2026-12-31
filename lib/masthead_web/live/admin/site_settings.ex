@@ -299,6 +299,8 @@ defmodule MastheadWeb.AdminLive.SiteSettings do
     ~H"""
     <.shell
       title="Settings"
+      lede="What this site is called, where it lives and how it is paid for."
+      width={:narrow}
       site={@site}
       current_user={@current_user}
       flash={@flash}
@@ -601,7 +603,7 @@ defmodule MastheadWeb.AdminLive.SiteSettings do
             </div>
           </div>
 
-          <div class="wizard-footer">
+          <div class="save-bar">
             <.link navigate={~p"/#{@site.slug}"} class="btn">Cancel</.link>
             <button type="submit" class="btn btn-primary" data-shortcut="save">
               Save settings

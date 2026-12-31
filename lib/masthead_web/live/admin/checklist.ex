@@ -73,6 +73,7 @@ defmodule MastheadWeb.AdminLive.Checklist do
     ~H"""
     <.shell
       title="Checklist"
+      lede="What is left to do for this site."
       site={@site}
       current_user={@current_user}
       flash={@flash}
